@@ -1,5 +1,5 @@
-CREATE DATABASE eventTracker_db_10;
-USE eventTracker_db_10;
+CREATE DATABASE eventTracker_db_12;
+USE eventTracker_db_12;
     #create tables
     
 CREATE TABLE attendee(
@@ -106,10 +106,10 @@ FOREIGN KEY (UCID) REFERENCES attendee(UCID),
 FOREIGN KEY (tag) REFERENCES keyword(tag)
 );
 CREATE TABLE event_is_tagged_with(
-UCID varchar(8) NOT NULL,
+eventID varchar(255) NOT NULL,
 tag varchar(255) NOT NULL,
-PRIMARY KEY (UCID, tag),
-FOREIGN KEY (UCID) REFERENCES attendee(UCID),
+PRIMARY KEY (eventID, tag),
+FOREIGN KEY (eventID) REFERENCES event(eventID),
 FOREIGN KEY (tag) REFERENCES keyword(tag)
 );
 
