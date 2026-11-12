@@ -1,15 +1,15 @@
-/* ---- Color and format settings ---- */
+/* ---- Base document colors ---- */
 :root {
   --red: #b3282d;
   --ink: #1c2430;
-  --muted: #4a5461; /* color preset names */
+  --muted: #4a5461;
   --bg: #f7f5f0;
   --card: #fffdf8;
   --line: #ddd8cc;
 }
 
 * {
-  box-sizing: border-box; /* element width includes padding and borders */
+  box-sizing: border-box;
 }
 
 body {
@@ -21,7 +21,7 @@ body {
 }
 
 .muted {
-  color: var(--muted); /* class for "secondary text" */
+  color: var(--muted);
   margin: 0;
 }
 
@@ -30,7 +30,7 @@ body {
   margin: 0;
 }
 
-/* ---- Buttons and input settings ---- */
+/* ---- Buttons and inputs ---- */
 button {
   font: inherit;
   min-height: 44px;
@@ -44,7 +44,7 @@ button {
 
 button.primary,
 button[type='submit'] {
-  background: var(--red); /* custom class primary, OR prerecognized submission button */
+  background: var(--red);
   border-color: var(--red);
   color: #fff;
 }
@@ -73,12 +73,12 @@ label {
   font-weight: 600;
 }
 
-/* ---- Layout Settings ---- */
+/* ---- Layout ---- */
 .nav {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between; /* navbar, allowed to wrap onto other lines */
+  justify-content: space-between;
   gap: 0.75rem;
   padding: 0.75rem 1rem;
   background: var(--ink);
@@ -93,34 +93,34 @@ label {
 .nav nav {
   display: flex;
   flex-wrap: wrap;
-  align-items: center; /* elements with classname nav within the navbar */
+  align-items: center;
   gap: 0.5rem;
 }
 
 main {
   max-width: 1100px;
-  margin: 0 auto; /* page settings itself */  
+  margin: 0 auto;
   padding: 1rem;
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end; /* allow the list of filters to wrap onto other lines */
+  align-items: flex-end;
   gap: 0.75rem;
   margin-bottom: 1rem;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); /* group events into a nice grid */
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 1rem;
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem; /* the card on which each event lies */
+  gap: 0.5rem;
   padding: 1rem;
   background: var(--card);
   border: 1px solid var(--line);
@@ -142,7 +142,7 @@ main {
 .badge {
   display: inline-block;
   padding: 0.1rem 0.6rem;
-  border: 1px solid var(--line); /* "badges" or tags that go on event cards */
+  border: 1px solid var(--line);
   border-radius: 999px;
   font-size: 0.875rem;
   background: #fff;
@@ -150,8 +150,20 @@ main {
 
 .chips {
   display: flex;
-  flex-wrap: wrap; /* sort of like a toggleable badge, used for filtering */
+  flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+button.chip {
+  border-radius: 999px;
+  padding: 0.25rem 0.9rem;
 }
 
 button.chip[aria-pressed='true'] {
@@ -162,17 +174,65 @@ button.chip[aria-pressed='true'] {
 
 .actions {
   display: flex;
-  flex-wrap: wrap; /* The book/add to calendar buttons */
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
 .plain-list {
   list-style: none;
   padding: 0;
-  margin: 0; /* simply the list that will appear when the user views their calendar */
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+.banner {
+  padding: 0.75rem 1rem;
+  border: 1px solid #9b1c1c;
+  border-radius: 8px;
+  background: #fdecec;
+  color: #7a1414;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+/* A checkbox with its text beside it (labels are normally stacked). */
+label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+
+input[type='checkbox'] {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+}
+
+/* One row of the Create Event form: date on top, start and end below. */
+.date-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.date-row label:first-child,
+.date-row .remove {
+  grid-column: 1 / -1;
 }
 
 /* ---- Modal (native <dialog>) ---- */
