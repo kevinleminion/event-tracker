@@ -85,10 +85,10 @@ FOREIGN KEY (UCID) REFERENCES attendee(UCID)
 );
 
 CREATE TABLE can_filter_by_organizer(
-UCID varchar(8) NOT NULL,
+attendeeUCID varchar(8) NOT NULL,
 organizerUCID varchar(8) NOT NULL,
-PRIMARY KEY (UCID, organizerUCID),
-FOREIGN KEY (UCID) REFERENCES attendee(UCID),
+PRIMARY KEY (attendeeUCID, organizerUCID),
+FOREIGN KEY (attendeeUCID) REFERENCES attendee(UCID),
 FOREIGN KEY (organizerUCID) REFERENCES organizer(UCID)
 );
 CREATE TABLE can_filter_by_venue(
