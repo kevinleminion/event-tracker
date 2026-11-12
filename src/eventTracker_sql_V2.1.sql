@@ -14,7 +14,7 @@ CREATE TABLE organizer (
     phoneNumber      VARCHAR2(15),
     accountPassword  VARCHAR2(255),
     organizationName VARCHAR2(255),
-    isOfficial       CHAR(1) CHECK (isOfficial IN ('Y', 'N')),
+    isOfficial       NUMBER (1,0) /*1 is true, 0 false*/
     firstName        VARCHAR2(255),
     lastName         VARCHAR2(255),
     PRIMARY KEY (UCID)
