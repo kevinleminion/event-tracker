@@ -1,5 +1,5 @@
-CREATE DATABASE eventTracker_db_9;
-USE eventTracker_db_9;
+CREATE DATABASE eventTracker_db_10;
+USE eventTracker_db_10;
     #create tables
     
 CREATE TABLE attendee(
@@ -131,11 +131,18 @@ FOREIGN KEY (UCID) REFERENCES attendee(UCID),
 FOREIGN KEY (eventID) REFERENCES event(eventID)
 );
 
-CREATE TABLE calendar_can_keep_event(
+CREATE TABLE attendee_calendar_can_keep_event(
 UCID varchar(8) NOT NULL,
 eventID varchar(255) NOT NULL,
 PRIMARY KEY (UCID, eventID),
 FOREIGN KEY (UCID) REFERENCES attendee(UCID),
+FOREIGN KEY (eventID) REFERENCES event(eventID)
+);
+CREATE TABLE organizer_calendar_can_keep_event(
+UCID varchar(8) NOT NULL,
+eventID varchar(255) NOT NULL,
+PRIMARY KEY (UCID, eventID),
+FOREIGN KEY (UCID) REFERENCES organizer(UCID),
 FOREIGN KEY (eventID) REFERENCES event(eventID)
 );
 CREATE TABLE organizer_organizes_event(
