@@ -16,6 +16,79 @@ import CreateEventForm from './Components/CreateEventForm.jsx';
 function App() {
   const [count, setCount] = useState(0)
 
+    // ---- Functions ----
+  const closeModal = () => {
+    setModal(null);
+    setPendingEventId(null);
+    setMessage('');
+  };
+
+  const openEvent = (eventId) => {
+    setMessage('');
+    setModal({ type: 'event', eventId });
+  };
+
+  // load user data after login,
+  // returns them to the event they were hovering if it exists.
+  async function afterAuth(loggedIn) {
+    await loadUserData();
+    setUser(loggedIn);
+    setMessage('');
+    setModal(pendingEventId ? { type: 'event', eventId: pendingEventId } : null);
+    setPendingEventId(null);
+  }
+
+  // registration/login functions, throw an error if something fails.
+  async function handleLogin(ucid, password) {
+    await afterAuth(await login(ucid, password));
+  }
+
+  async function handleRegister(details) {
+    await afterAuth(await register(details));
+  }
+
+  async function handleLogout() {
+    await logout().catch(() => {});
+    setUser(null);
+    setBookedIds([]);
+    setCalendarIds([]);
+    closeModal();
+  }
+
+  async function handleBook(eventId) {
+    if (!user) {
+      // prompt the user to log in if they aren't already
+      setPendingEventId(eventId);
+      setModal({ type: 'login' });
+      return;
+    }
+    try {
+      await bookEvent(eventId);
+      await refreshEvents(); // the attendee count changed
+      // add booking to list
+      setBookedIds((ids) => (ids.includes(eventId) ? ids : [...ids, eventId]));
+      setMessage('Booked! You can now add it to your calendar.');
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleAddToCalendar(eventId) {
+    try {
+      await addToCalendar(eventId);
+      setCalendarIds((ids) => (ids.includes(eventId) ? ids : [...ids, eventId]));
+      setMessage('Added to your calendar.');
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleCreateEvent(draft) {
+    await createEvent(draft); // throws on failure; the form shows the message
+    await refreshEvents();
+    closeModal();
+  }
+
   return (
     <>
      {/* create navbar with base links */}
