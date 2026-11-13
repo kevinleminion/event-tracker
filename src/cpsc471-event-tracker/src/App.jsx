@@ -14,7 +14,76 @@ import CalendarView from './Components/CalendarView.jsx';
 import CreateEventForm from './Components/CreateEventForm.jsx';
 
 function App() {
-  const [count, setCount] = useState(0)
+    // set imported data to nothing
+  const [events, setEvents] = useState([]);
+  const [venues, setVenues] = useState([]);
+  const [organizers, setOrganizers] = useState([]);
+  const [keywords, setKeywords] = useState([]);
+
+  // base state of the UI, nothing should be set or open
+  const [user, setUser] = useState(null); // null = logged out, else { ucid, name, roles }
+  const [filters, setFilters] = useState({ venue: '', organizer: '', date: '', keywords: [] });
+  const [modal, setModal] = useState(null);
+  const [pendingEventId, setPendingEventId] = useState(null); // event the user tried to book while logged out
+  const [message, setMessage] = useState(''); // feedback shown inside the event popup
+  const [loadError, setLoadError] = useState('');
+  const [bookedIds, setBookedIds] = useState([]);
+  const [calendarIds, setCalendarIds] = useState([]);
+
+  const refreshEvents = () => getEvents().then(setEvents);
+
+  // Load the logged-in user's bookings and calendar. Never throws; on failure they stay empty.
+  async function loadUserData() {
+    try {
+      const [bookings, calendar] = await Promise.all([getMyBookings(), getMyCalendar()]);
+      setBookedIds(bookings);
+      setCalendarIds(calendar);
+    } catch {
+      setBookedIds([]);
+      setCalendarIds([]);
+    }
+  }
+
+  // Load everything once, when the page first appears.
+  useEffect(() => {
+    async function load() {
+      try {
+        const [e, v, o, k, u] = await Promise.all([
+          getEvents(),
+          getVenues(),
+          getOrganizers(),
+          getKeywords(),
+          getCurrentUser(), // restores the session if the user was already logged in
+        ]);
+        setEvents(e);
+        setVenues(v);
+        setOrganizers(o);
+        setKeywords(k);
+        if (u) await loadUserData();
+        setUser(u);
+      } catch {
+        setLoadError('Could not load events. Is the server running?');
+      }
+    }
+    load();
+  }, []);
+
+  // ---- Derived values (calculated from state, not stored) ----
+  const isOrganizer = user?.roles.includes('organizer') ?? false;
+
+  const visibleEvents = events.filter((e) => {
+    // An empty filter ('' or []) means "don't filter on this".
+    if (filters.venue && e.venueName !== filters.venue) return false;
+    if (filters.organizer && e.organizerUcid !== filters.organizer) return false;
+    if (filters.date && !e.dates.some((d) => d.calendarDate === filters.date)) return false;
+    // Every selected keyword must appear in the event's tags.
+    if (!filters.keywords.every((k) => e.tags.includes(k))) return false;
+    return true;
+  });
+
+  const selectedEvent =
+    modal?.type === 'event' ? events.find((e) => e.eventId === modal.eventId) : null;
+  const calendarEvents = events.filter((e) => calendarIds.includes(e.eventId));
 
     // ---- Functions ----
   const closeModal = () => {
