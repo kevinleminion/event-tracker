@@ -14,7 +14,7 @@ CREATE TABLE organizer (
     phoneNumber      VARCHAR2(15),
     accountPassword  VARCHAR2(255),
     organizationName VARCHAR2(255),
-    isOfficial       NUMBER (1,0) /*1 is true, 0 false*/
+    isOfficial       NUMBER (1,0), /*1 is true, 0 false*/
     firstName        VARCHAR2(255),
     lastName         VARCHAR2(255),
     PRIMARY KEY (UCID)
@@ -61,8 +61,10 @@ CREATE TABLE event_date (
     startTime    DATE NOT NULL,
     endTime      DATE NOT NULL,
     eventID      VARCHAR2(255) NOT NULL,
+    UNIQUE(eventID),
     PRIMARY KEY (calendarDate, startTime, endTime, eventID),
     FOREIGN KEY (eventID) REFERENCES event (eventID)
+        ON DELETE CASCADE
 );
 
 CREATE TABLE member_in_organization (
@@ -108,28 +110,31 @@ CREATE TABLE event_is_tagged_with (
     eventID VARCHAR2(255) NOT NULL,
     tag     VARCHAR2(255) NOT NULL,
     PRIMARY KEY (eventID, tag),
-    FOREIGN KEY (eventID) REFERENCES event (eventID),
-    FOREIGN KEY (tag) REFERENCES keyword (tag)
+    FOREIGN KEY (tag) REFERENCES keyword (tag),
+    FOREIGN KEY (eventID) REFERENCES event (eventID)
+        ON DELETE CASCADE
 );
 
 CREATE TABLE can_filter_by_date (
     UCID         VARCHAR2(8) NOT NULL,
-    calendarDate DATE,
+    calendarDate DATE NOT NULL,
     startTime    DATE,
     endTime      DATE,
-    eventID      VARCHAR2(255),
+    eventID      VARCHAR2(255) NOT NULL,
     PRIMARY KEY (UCID, calendarDate, startTime, endTime),
     FOREIGN KEY (UCID) REFERENCES attendee (UCID),
-    FOREIGN KEY (calendarDate, startTime, endTime, eventID)
-        REFERENCES event_date (calendarDate, startTime, endTime, eventID)
+    FOREIGN KEY (calendarDate, startTime, endTime, eventID) REFERENCES event_date (calendarDate, startTime, endTime, eventID)
+        ON DELETE CASCADE
 );
 
 CREATE TABLE attendee_can_book_event (
     UCID    VARCHAR2(8) NOT NULL,
     eventID VARCHAR2(255) NOT NULL,
     PRIMARY KEY (UCID, eventID),
-    FOREIGN KEY (UCID) REFERENCES attendee (UCID),
+    FOREIGN KEY (UCID) REFERENCES attendee (UCID)
+        ON DELETE CASCADE, /*in case of potential implementation of account deletion*/
     FOREIGN KEY (eventID) REFERENCES event (eventID)
+        ON DELETE CASCADE
 );
 
 CREATE TABLE attendee_calendar_can_keep_event (
@@ -138,6 +143,7 @@ CREATE TABLE attendee_calendar_can_keep_event (
     PRIMARY KEY (UCID, eventID),
     FOREIGN KEY (UCID) REFERENCES attendee (UCID),
     FOREIGN KEY (eventID) REFERENCES event (eventID)
+        ON DELETE CASCADE
 );
 
 CREATE TABLE organizer_calendar_can_keep_event (
@@ -146,6 +152,7 @@ CREATE TABLE organizer_calendar_can_keep_event (
     PRIMARY KEY (UCID, eventID),
     FOREIGN KEY (UCID) REFERENCES organizer (UCID),
     FOREIGN KEY (eventID) REFERENCES event (eventID)
+        ON DELETE CASCADE
 );
 
 CREATE TABLE organizer_organizes_event (
@@ -154,6 +161,7 @@ CREATE TABLE organizer_organizes_event (
     PRIMARY KEY (UCID, eventID),
     FOREIGN KEY (UCID) REFERENCES organizer (UCID),
     FOREIGN KEY (eventID) REFERENCES event (eventID)
+        ON DELETE CASCADE
 );
 
 CREATE TABLE organizer_calendar (
@@ -166,7 +174,8 @@ CREATE TABLE organizer_calendar (
 
 /*Statements */
 /*Create an Attendee Account:*/
-INSERT INTO attendee (UCID, email, phoneNumber, accountPassword, firstName, lastName) VALUES (:UCID, :email, :phoneNumber, :accountPassword, :firstName, :lastName)
+INSERT INTO attendee (UCID, email, phoneNumber, accountPassword, firstName, lastName) 
+VALUES (:UCID, :email, :phoneNumber, :accountPassword, :firstName, :lastName);
 
 /*Filter events by venue*/
 SELECT e.eventID
@@ -177,9 +186,9 @@ WHERE filt.UCID= :UCID AND filt.venueName = :venueName;
 /*Filter events by Date */
 SELECT e.eventID
 FROM can_filter_by_date filt
-JOIN event_date ed ON e_d.calendarDate=filt.calendarDate AND e_d.startTime = filt.startTime AND e_d.endTime = filt.endTime AND e_d.eventID=filt.eventID
-JOIN event e ON e.eventID=e_d.eventID
-WHERE filt.UCID= :UCID AND e_d.calendarDate = :calendarDate;
+JOIN event_date ed ON ed.calendarDate=filt.calendarDate AND ed.startTime = filt.startTime AND ed.endTime = filt.endTime AND ed.eventID=filt.eventID
+JOIN event e ON e.eventID=ed.eventID
+WHERE filt.UCID= :UCID AND ed.calendarDate = :calendarDate;
 
 /*Filter events by keyword*/
 SELECT e.eventID
@@ -204,8 +213,9 @@ INSERT INTO event (eventID, eventName, eventDescription, venueName) VALUES (:eve
 
 /*update event venue*/
 UPDATE event
-SET venuename :venueName 
+SET venueName :venueName 
 WHERE eventID = :eventID;
+COMMIT;
 
 /*Add date and time to event*/
 INSERT INTO event_date (calendarDate, startTime, endTime, eventID) VALUES(:calendarDate, TO_DATE(:startTime, 'HH24:MI'),  TO_DATE(:endTime, 'HH24:MI'),:eventID);
@@ -216,7 +226,7 @@ VALUES (:eventID, :tag);
 
 /*create new keyword*/
 INSERT INTO keyword (tag, creationDate)
-VALUES(:tag, SYS_DATE);
+VALUES(:tag, SYSDATE);
 
 /*delete old unused keywords*/
 DELETE FROM keyword k
@@ -232,48 +242,56 @@ WHERE k.creationDate <= SYS_DATE - INTERVAL '30' DAY
 					WHERE filt.tag=k.tag)
 	AND NOT EXISTS (SELECT 1
 					FROM event_is_tagged_with etagged
-					WHERE etagged.tag=k.tag);
-	
+					WHERE etagged.tag=k.tag
+);
+COMMIT;	
 
-/*delete event that is completed (send an email with event details before running this and removing it from database) */
-DELETE FROM can_filter_by_date filt
-	WHERE EXISTS(
-		SELECT 1
-		FROM event_date ed
-		WHERE ed.calendarDate = filt.calendarDate
-			AND ed.startTime filt.startTime
-			AND ed.endTime = filt.endTime
-			AND ed.eventID = filt.eventID
-			AND ed.calendarDate + (ed.endTime - TRUNC(ed.endTime)) > SYS_DATE);
-
-DELETE FROM event_date ed 
-WHERE ed.calendarDate + (ed.endTime - TRUNC(ed.endTime)) > SYS_DATE);
-
-DELETE FROM event e 
-	WHERE EXISTS(
-		SELECT 1
-		FROM event_date ed
-		WHERE ed.eventID = e.eventID
-	) AND NOT EXISTS (
-		SELECT 1
-		FROM event_date ed
-		WHERE ed.eventID = e.eventID
-			AND ed.calendarDate + (ed.endTime - TRUNC(ed.endTime)) > SYS_DATE);
-
-COMMIT;
-
-
-
-/*NEED HELP WITH THESE */
 /* add event to attendee calendar */
 INSERT INTO attendee_calendar_can_keep_event (UCID, eventID)
 VALUES (:UCID, :eventID);
 
-/*Cancel Booking*/
 /*book an event*/
-
+INSERT INTO attendee_can_book_event (UCID, eventID)
+VALUES(:UCID, :eventID);
+/*Cancel Booking*/
+DELETE FROM attendee_can_book_event
+WHERE UCID = :UCID AND eventID = :eventID;
+COMMIT;
 /*insert into organizer calendar*/
 INSERT INTO organizer_calendar_can_keep_event (UCID, eventID)
 VALUES (:UCID, :eventID);
 
-/*Organizer Cancel event (idk if we want to add this), */
+/*reschedule event*/
+UPDATE event_date
+SET calendarDate = :calendarDate,
+    startTime = :startTime,
+    endTime = :endTime
+WHERE eventID = :eventID;
+
+UPDATE can_filter_by_date
+SET calendarDate = :calendarDate,
+    startTime = :startTime,
+    endTime = :endTime
+WHERE eventID = :eventID;
+
+COMMIT;
+
+/*Cancel event*/
+DELETE FROM event
+WHERE eventID = :eventID;
+COMMIT;
+
+/*delete event that is completed (send an email with event details before running this and removing it from database) */
+DELETE FROM event e
+WHERE EXISTS (
+    SELECT 1
+    FROM event_date ed
+    WHERE ed.eventID = e.eventID
+) AND NOT EXISTS (
+    SELECT 1
+    FROM event_date ed
+    WHERE ed.eventID = e.eventID
+        AND ed.calendarDate +(ed.endTime - TRUNC(ed.endTime)) > SYSDATE
+
+);
+COMMIT;
