@@ -28,7 +28,7 @@ public class EventController {
     @GetMapping("/api/events")
     public List<Event> events() {
         return List.of(
-            new Event(1, "Hackathon Kickoff",
+            new Event(1, "Hackathon Kickoff (From Spring)",
                 "Meet your team, pick a challenge and start building.",
                 "ICT 102", "30000001", "Computer Science Club", false,
                 List.of(new EventDate("2026-11-20", "18:00", "20:00")),
