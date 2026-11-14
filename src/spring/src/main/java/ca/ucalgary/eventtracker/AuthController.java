@@ -1,4 +1,4 @@
-package ca;
+package ca.ucalgary.eventtracker;
 
 import jakarta.servlet.http.HttpSession;
 import java.util.List;
