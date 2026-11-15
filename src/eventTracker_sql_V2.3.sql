@@ -1,3 +1,5 @@
+CREATE DATABASE eventTracker;
+
 CREATE TABLE attendee (
     UCID            VARCHAR2(8) NOT NULL,
     email           VARCHAR2(255),
