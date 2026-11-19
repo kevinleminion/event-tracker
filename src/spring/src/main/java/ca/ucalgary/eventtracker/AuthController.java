@@ -1,0 +1,114 @@
+package ca.ucalgary.eventtracker;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.servlet.http.HttpSession;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class AuthController {
+
+    public record User(String ucid, String name, List<String> roles) {}
+
+    public record Organizer(String ucid, String organization,
+                            @JsonProperty("isOfficial") boolean isOfficial) {}
+
+    // Everything we know about a person. For plain attendees, organization is null.
+    private record Account(String ucid, String name, String password, List<String> roles,
+                           String organization, boolean isOfficial) {}
+
+    public record LoginRequest(String ucid, String password) {}
+
+    public record RegisterRequest(String ucid, String firstName, String lastName, String email,
+                                  String phone, String password,
+                                  @JsonProperty("isOrganizer") boolean isOrganizer,
+                                  String organization) {}
+
+    private final List<Account> accounts = new CopyOnWriteArrayList<>(List.of(
+        new Account("30000010", "Sam Lee", "pass", List.of("attendee"), null, false),
+        new Account("30000001", "Alex Chen", "pass", List.of("attendee", "organizer"),
+                    "Computer Science Club", false),
+        new Account("30000002", "SU Events", "pass", List.of("organizer"),
+                    "Students' Union", true)
+    ));
+
+    @PostMapping("/api/auth/login")
+    public ResponseEntity<?> login(@RequestBody LoginRequest body, HttpSession session) {
+        for (Account a : accounts) {
+            if (a.ucid().equals(body.ucid()) && a.password().equals(body.password())) {
+                User user = new User(a.ucid(), a.name(), a.roles());
+                session.setAttribute("user", user);
+                return ResponseEntity.ok(user);
+            }
+        }
+        return ResponseEntity.status(401).body(Map.of("message", "Invalid UCID or password."));
+    }
+
+    @PostMapping("/api/auth/register")
+    public synchronized ResponseEntity<?> register(@RequestBody RegisterRequest body,
+                                                   HttpSession session) {
+        for (Account a : accounts) {
+            if (a.ucid().equals(body.ucid())) {
+                return ResponseEntity.status(409)
+                    .body(Map.of("message", "That UCID already has an account."));
+            }
+        }
+        if (body.isOrganizer()
+                && (body.organization() == null || body.organization().isBlank())) {
+            return ResponseEntity.status(400)
+                .body(Map.of("message", "Please enter your organization."));
+        }
+        // Everyone is an attendee; organizers are attendees too (the roles overlap).
+        List<String> roles = body.isOrganizer()
+            ? List.of("attendee", "organizer")
+            : List.of("attendee");
+        String name = (body.firstName() + " " + body.lastName()).trim();
+        String organization = body.isOrganizer() ? body.organization().trim() : null;
+
+        accounts.add(new Account(body.ucid(), name, body.password(), roles, organization, false));
+
+        User user = new User(body.ucid(), name, roles);
+        session.setAttribute("user", user);   // registering also logs them in
+        return ResponseEntity.ok(user);
+    }
+
+    @GetMapping("/api/auth/me")
+    public ResponseEntity<?> me(HttpSession session) {
+        User user = (User) session.getAttribute("user");
+        if (user == null) {
+            return ResponseEntity.status(401).body(Map.of("message", "Not logged in"));
+        }
+        return ResponseEntity.ok(user);
+    }
+
+    @PostMapping("/api/auth/logout")
+    public ResponseEntity<Void> logout(HttpSession session) {
+        session.invalidate();
+        return ResponseEntity.noContent().build();
+    }
+
+    // The filter dropdown uses this. It's every account that has an organization.
+    @GetMapping("/api/organizers")
+    public List<Organizer> organizers() {
+        List<Organizer> result = new ArrayList<>();
+        for (Account a : accounts) {
+            if (a.organization() != null) {
+                result.add(new Organizer(a.ucid(), a.organization(), a.isOfficial()));
+            }
+        }
+        return result;
+    }
+
+    // Not an address. EventController calls this directly.
+    public Optional<Organizer> findOrganizer(String ucid) {
+        return organizers().stream().filter(o -> o.ucid().equals(ucid)).findFirst();
+    }
+}
