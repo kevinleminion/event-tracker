@@ -1,4 +1,4 @@
-CREATE DATABASE eventTracker;
+-- CREATE DATABASE eventTracker;
 
 CREATE TABLE attendee (
     UCID            VARCHAR2(8) NOT NULL,
@@ -215,7 +215,7 @@ INSERT INTO event (eventID, eventName, eventDescription, venueName) VALUES (:eve
 
 /*update event venue*/
 UPDATE event
-SET venueName :venueName 
+SET venueName = :venueName 
 WHERE eventID = :eventID;
 COMMIT;
 
