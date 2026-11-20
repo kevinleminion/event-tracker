@@ -1,6 +1,8 @@
 package ca.ucalgary.eventtracker;
 
 import java.util.List;
+
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -8,14 +10,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class VenueController {
 
+    private final JdbcTemplate jdbcTemplate;
+
+    public VenueController(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
     record Venue(String venueName, String address, int capacity) {}
-    
+
     @GetMapping("/api/venues")
     public List<Venue> venues() {
-        return List.of(
-            new Venue("ICT 102", "ICT Building", 60),
-            new Venue("MacHall Ballroom", "MacEwan Hall", 400),
-            new Venue("Science A 101", "Science A", 150)
-        );
+        String sql = "SELECT venueName, address, capacity FROM venue";
+        return jdbcTemplate.query(sql, (rs, rowNum) -> new Venue(
+                rs.getString("venueName"),
+                rs.getString("address"),
+                rs.getInt("capacity")
+        ));
     }
 }
