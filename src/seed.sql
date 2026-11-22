@@ -35,7 +35,6 @@ INSERT INTO keyword (tag) VALUES ('games');
 INSERT INTO keyword (tag) VALUES ('social');
 INSERT INTO keyword (tag) VALUES ('study');
 INSERT INTO keyword (tag) VALUES ('tech');
-INSERT INTO keyword (tag) VALUES ('free');
 INSERT INTO keyword (tag) VALUES ('$5');
 INSERT INTO keyword (tag) VALUES ('UofC students only');
 INSERT INTO keyword (tag) VALUES ('18+');
@@ -51,17 +50,17 @@ INSERT INTO attendance_fee VALUES
 ('$5', 5);
 
 INSERT INTO event_date VALUES
-('2026-11-20', '18:00', '20:00', '1');
+(TO_DATE('2026-11-20', 'YYYY-MM-DD'), TO_DATE('18:00', 'HH24:MI'), TO_DATE('20:00', 'HH24:MI'), '1');
 INSERT INTO event_date VALUES
-('2026-11-24', '10:00', '15:00', '2');
+(TO_DATE('2026-11-24', 'YYYY-MM-DD'), TO_DATE('10:00', 'HH24:MI'), TO_DATE('15:00', 'HH24:MI'), '2');
 INSERT INTO event_date VALUES
-('2026-11-25', '10:00', '15:00', '2');
+(TO_DATE('2026-11-25', 'YYYY-MM-DD'), TO_DATE('10:00', 'HH24:MI'), TO_DATE('15:00', 'HH24:MI'), '2');
 INSERT INTO event_date VALUES
-('2026-11-22', '13:00', '16:00', '3');
+(TO_DATE('2026-11-22', 'YYYY-MM-DD'), TO_DATE('13:00', 'HH24:MI'), TO_DATE('16:00', 'HH24:MI'), '3');
 INSERT INTO event_date VALUES
-('2026-11-27', '19:00', '22:00', '4');
+(TO_DATE('2026-11-27', 'YYYY-MM-DD'), TO_DATE('19:00', 'HH24:MI'), TO_DATE('22:00', 'HH24:MI'), '4');
 INSERT INTO event_date VALUES
-('2026-12-02', '17:30', '19:00', '5');
+(TO_DATE('2026-12-02', 'YYYY-MM-DD'), TO_DATE('17:30', 'HH24:MI'), TO_DATE('19:00', 'HH24:MI'), '5');
 
 INSERT INTO event_is_tagged_with VALUES ('1', 'tech');
 INSERT INTO event_is_tagged_with VALUES ('1', 'food');
@@ -89,3 +88,5 @@ INSERT INTO organizer_organizes_event VALUES
 ('30000001', '4');
 INSERT INTO organizer_organizes_event VALUES
 ('30000002', '5');
+
+COMMIT;
