@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.jdbc.core.JdbcTemplate;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.DataAccessException;
 
 @RestController
@@ -83,22 +83,44 @@ public class AuthController {
         return ResponseEntity.ok(user);
     }
 
+
     @PostMapping("/api/auth/register")
     public ResponseEntity<?> register(@RequestBody RegisterRequest body, HttpSession session) {
-        // invalid input
+        // invalid inputs, i.e invalid UCID or lack of organization
         if (body.ucid() == null || !body.ucid().matches("\\d{8}")) {
             return ResponseEntity.status(400).body(Map.of("message", "UCID must be 8 digits."));
         }
-    
-        try {
-            jdbc.update("CALL register_user(?, ?, ?, ?, ?, ?, ?, ?)",
-                body.ucid(), body.firstName(), body.lastName(), body.email(), body.phone(),
-                body.password(), body.isOrganizer() ? 1 : 0, body.organization()); // attempts to create a user with the given information
-        } catch (DataAccessException e) {
-            return ResponseEntity.status(409).body(Map.of("message", cleanMessage(e))); // error in creating error
+        if (body.isOrganizer()
+                && (body.organization() == null || body.organization().isBlank())) {
+            return ResponseEntity.status(400)
+                .body(Map.of("message", "Please enter your organization."));
         }
 
-        // registration successful, create the user session
+        try {
+            // Everyone is an attendee.
+            jdbc.update("INSERT INTO attendee (UCID, email, phoneNumber, accountPassword, "
+                    + "firstName, lastName) VALUES (?, ?, ?, ?, ?, ?)",
+                body.ucid(), body.email(), body.phone(), body.password(),
+                body.firstName(), body.lastName());
+
+            // Organizers get a second row. New organizers are never "official" (isOfficial = 0).
+            if (body.isOrganizer()) {
+                jdbc.update("INSERT INTO organizer (UCID, email, phoneNumber, accountPassword, "
+                        + "organizationName, isOfficial, firstName, lastName) "
+                        + "VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+                    body.ucid(), body.email(), body.phone(), body.password(),
+                    body.organization().trim(), body.firstName(), body.lastName());
+            }
+            // insertion is based on previously written insertion statements
+        } catch (DuplicateKeyException e) {
+            return ResponseEntity.status(409)
+                .body(Map.of("message", "That UCID already has an account."));
+        } catch (DataAccessException e) { // error handling
+            return ResponseEntity.status(409)
+                .body(Map.of("message", "Could not create the account."));
+        }
+
+        // registration was successful, create the user session
         List<String> roles = body.isOrganizer()
             ? List.of("attendee", "organizer")
             : List.of("attendee");
@@ -106,19 +128,6 @@ public class AuthController {
         User user = new User(body.ucid(), name, roles);
         session.setAttribute("user", user);
         return ResponseEntity.ok(user);
-    }
-
-    // Oracle's error text looks like "ORA-20011: That UCID already has an account. ORA-06512: ...".
-    // This pulls out just our sentence so the user sees something readable.
-    private String cleanMessage(DataAccessException e) {
-        String text = e.getMostSpecificCause().getMessage();
-        if (text != null) {
-            Matcher m = Pattern.compile("ORA-20\\d{3}: ([^\\n]*)").matcher(text);
-            if (m.find()) {
-                return m.group(1).trim();
-            }
-        }
-        return "Could not create the account.";
     }
 
     @GetMapping("/api/auth/me")
