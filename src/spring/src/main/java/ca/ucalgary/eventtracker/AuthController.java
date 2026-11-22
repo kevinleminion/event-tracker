@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @RestController
 public class AuthController {
@@ -40,16 +41,43 @@ public class AuthController {
                     "Students' Union", true)
     ));
 
+    private final JdbcTemplate jdbc;
+
+    public AuthController(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
     @PostMapping("/api/auth/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest body, HttpSession session) {
-        for (Account a : accounts) {
-            if (a.ucid().equals(body.ucid()) && a.password().equals(body.password())) {
-                User user = new User(a.ucid(), a.name(), a.roles());
-                session.setAttribute("user", user);
-                return ResponseEntity.ok(user);
-            }
+        // Each query returns the person's full name if the UCID and password match a row,
+        // and nothing if they don't. The two ? are filled with the UCID and password.
+        List<String> attendeeNames = jdbc.queryForList( // query and turn results into a list
+            "SELECT TRIM(firstName || ' ' || lastName) FROM attendee "
+                + "WHERE UCID = ? AND accountPassword = ?", // concatenate a first and last name together with a space into a string
+            String.class, body.ucid(), body.password()); // return a string, grab the ucid and password
+        List<String> organizerNames = jdbc.queryForList(
+            "SELECT TRIM(firstName || ' ' || lastName) FROM organizer "
+                + "WHERE UCID = ? AND accountPassword = ?",
+            String.class, body.ucid(), body.password());
+
+        // Roles come from which tables had a match.
+        List<String> roles = new ArrayList<>();
+        if (!attendeeNames.isEmpty()) {
+            roles.add("attendee"); 
         }
-        return ResponseEntity.status(401).body(Map.of("message", "Invalid UCID or password."));
+        // basically just assigning a role to the user
+        if (!organizerNames.isEmpty()) {
+            roles.add("organizer");
+        }
+
+        if (roles.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("message", "Invalid UCID or password."));
+        } // failed login, a user needs a role
+
+        String name = !attendeeNames.isEmpty() ? attendeeNames.get(0) : organizerNames.get(0); // grabs the display name based on role. ? : is shorthand for an if/else
+        User user = new User(body.ucid(), name, roles); // creates a new session for the matching user
+        session.setAttribute("user", user);
+        return ResponseEntity.ok(user);
     }
 
     @PostMapping("/api/auth/register")
