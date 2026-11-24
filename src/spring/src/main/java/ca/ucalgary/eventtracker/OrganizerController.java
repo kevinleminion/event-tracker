@@ -22,7 +22,7 @@ public class OrganizerController {
 
     @GetMapping("/api/organizers")
     public List<Organizer> organizers() {
-        String sql = "SELECT UCID, organizationName, isOfficial FROM keyword";
+        String sql = "SELECT UCID, organizationName, isOfficial FROM organizer";
         return jdbcTemplate.query(sql, (rs, rowNum) -> new Organizer(
                 rs.getString("UCID"),
                 rs.getString("organizationName"),

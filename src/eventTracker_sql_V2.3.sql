@@ -63,7 +63,7 @@ CREATE TABLE event_date (
     startTime    DATE NOT NULL,
     endTime      DATE NOT NULL,
     eventID      VARCHAR2(255) NOT NULL,
-    UNIQUE(eventID),
+    -- UNIQUE(eventID), event can occur over multiple dates
     PRIMARY KEY (calendarDate, startTime, endTime, eventID),
     FOREIGN KEY (eventID) REFERENCES event (eventID)
         ON DELETE CASCADE

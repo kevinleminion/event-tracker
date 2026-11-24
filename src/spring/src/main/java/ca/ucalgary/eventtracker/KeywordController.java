@@ -19,7 +19,6 @@ public class KeywordController {
     public List<String> keywords() {
         String sql = "SELECT tag FROM keyword";
         return jdbcTemplate.queryForList(sql, String.class);
-        // return List.of("tech", "games", "music");
     }
     
 }

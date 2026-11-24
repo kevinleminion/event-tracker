@@ -16,7 +16,7 @@ public class VenueController {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    record Venue(String venueName, String address, int capacity) {}
+    public record Venue(String venueName, String address, int capacity) {}
 
     @GetMapping("/api/venues")
     public List<Venue> venues() {

@@ -1,19 +1,15 @@
 package ca.ucalgary.eventtracker;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import java.util.List;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
-
-import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,22 +17,23 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+
+import ca.ucalgary.eventtracker.EventController.AddRequest;
+import ca.ucalgary.eventtracker.EventController.CreateRequest;
+import ca.ucalgary.eventtracker.EventController.EventDate;
 import jakarta.servlet.http.HttpSession;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class EventController {
+
+    private final JdbcTemplate jdbcTemplate;
+
+    private final AuthController people;
+
+    public EventController(JdbcTemplate jdbcTemplate, AuthController people) {
+        this.people = people;
+        this.jdbcTemplate = jdbcTemplate;
+    }
 
     public record EventDate(String calendarDate, String startTime, String endTime) {}
 
@@ -63,42 +60,6 @@ public class EventController {
     // What the front end sends to add something to the calendar.
     public record AddRequest(int eventId) {}
 
-    private final AuthController people;
-
-    // The fake "tables". They live in memory, so a restart resets them.
-    private final List<Event> events = new ArrayList<>(List.of(
-        new Event(1, "Hackathon Kickoff",
-            "Meet your team, pick a challenge and start building.",
-            "ICT 102", "30000001", "Computer Science Club", false,
-            List.of(new EventDate("2026-11-20", "18:00", "20:00")),
-            List.of("tech", "food"), 0, "UofC students only", 60, 42),
-
-        new Event(2, "Winter Welcome Fair",
-            "Booths from clubs and services across campus.",
-            "MacHall Ballroom", "30000002", "Students' Union", true,
-            List.of(new EventDate("2026-11-24", "10:00", "15:00"),
-                    new EventDate("2026-11-25", "10:00", "15:00")),
-            List.of("social", "free"), 0, null, 400, 120),
-
-        new Event(3, "Study Jam: Databases",
-            "Bring your ER diagrams. Snacks provided.",
-            "Science A 101", "30000001", "Computer Science Club", false,
-            List.of(new EventDate("2026-11-22", "13:00", "16:00")),
-            List.of("tech", "study", "food"), 5, null, 150, 150),
-
-        new Event(4, "Board Game Night",
-            "Casual games, all skill levels.",
-            "ICT 102", "30000001", "Computer Science Club", false,
-            List.of(new EventDate("2026-11-27", "19:00", "22:00")),
-            List.of("social", "games"), 0, "18+", 40, 12),
-
-        new Event(5, "Career Panel",
-            "Alumni talk about getting started in tech.",
-            "MacHall Ballroom", "30000002", "Students' Union", true,
-            List.of(new EventDate("2026-12-02", "17:30", "19:00")),
-            List.of("tech", "career"), 0, null, 300, 88)
-    ));
-
     // ucid -> event ids that person has booked / added to their calendar
     private final Map<String, Set<Integer>> bookings = new HashMap<>();
     private final Map<String, Set<Integer>> calendars = new HashMap<>();
@@ -107,16 +68,78 @@ public class EventController {
     private static final Map<String, Integer> VENUE_CAPACITY = Map.of(
         "ICT 102", 60, "MacHall Ballroom", 400, "Science A 101", 150);
 
-    public EventController(AuthController people) {
-        this.people = people;
-    }
-
     // All handlers below are "synchronized": one request at a time, so two people
     // can't take the last seat together. Oracle's procedures will do this job later.
 
     @GetMapping("/api/events")
     public synchronized List<Event> events() {
-        return List.copyOf(events);
+        String sql = """
+            SELECT 
+                event.eventID, 
+                event.eventName, 
+                event.eventDescription, 
+                event.venueName, 
+                org.UCID,
+                org.organizationName,
+                org.isOfficial
+                evdate.calendarDate,
+                evdate.startTime,
+                evdate.endTime,
+                evtag.tag,
+                atdfee.attendeeRestriction,
+                atdres.payment,
+                venue.capacity,
+            FROM
+                event
+                JOIN organizer_organizes_event ooe      ON event.eventID = ooe.eventID
+                JOIN organizer org                      ON ooe.UCID = org.UCID
+                JOIN event_date evdate                  ON event.eventID = evdate.eventID
+                LEFT JOIN event_is_tagged_with evtag    ON event.eventID = evtag.eventID
+                LEFT JOIN attendee_restriction atdres   ON evtag.tag = atdres.tag
+                LEFT JOIN attendance_fee atdfee         ON evtag.tag = atdfee.tag
+                JOIN venue                              ON event.venueName = venue.venueName
+            """;
+
+        return jdbcTemplate.query(sql, rs -> {
+    
+            Map<Integer, Event> eventMap = new LinkedHashMap<>();
+            while (rs.next()) {
+                
+                int eventID = rs.getInt("eventID");
+                if (!eventMap.containsKey(eventID)) { //add to entry if it does not exist
+                    Event event = new Event (
+                        rs.getInt("eventID"),
+                        rs.getString("eventName"),
+                        rs.getString("eventDescription"),
+                        rs.getString("venueName"),
+                        rs.getString("UCID"),
+                        rs.getString("organizationName"),
+                        rs.getBoolean("isOfficial"),
+                        new ArrayList<>(),
+                        new ArrayList<>(),
+                        rs.getInt("payment"),
+                        rs.getString("attendeeRestriction"),
+                        rs.getInt("capacity"),
+                        rs.getInt("capacity")
+                    );
+                    eventMap.put(eventID, event);
+                }
+
+                EventDate date = new EventDate(
+                    rs.getString("calendarDate"),
+                    rs.getString("startTime"),
+                    rs.getString("endTime")
+                );
+                String tag = rs.getString("tag");
+
+                Event event = eventMap.get(eventID);
+                event.dates.add(date);
+                event.tags.add(tag);
+                eventMap.replace(eventID, event);
+            }
+            
+            return new ArrayList<>(eventMap.values());
+        });
     }
 
     @PostMapping("/api/events")
