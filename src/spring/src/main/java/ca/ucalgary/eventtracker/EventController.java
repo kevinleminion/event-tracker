@@ -84,14 +84,14 @@ public class EventController {
                 event.venueName, 
                 org.UCID,
                 org.organizationName,
-                org.isOfficial
+                org.isOfficial,
                 evdate.calendarDate,
                 evdate.startTime,
                 evdate.endTime,
                 evtag.tag,
                 atdfee.attendeeRestriction,
                 atdres.payment,
-                venue.capacity,
+                venue.capacity
             FROM
                 event
                 JOIN organizer_organizes_event ooe      ON event.eventID = ooe.eventID
