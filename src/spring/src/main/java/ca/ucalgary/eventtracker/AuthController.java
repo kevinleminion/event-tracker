@@ -1,21 +1,23 @@
 package ca.ucalgary.eventtracker;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.dao.DataAccessException;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import jakarta.servlet.http.HttpSession;
 
 @RestController
 public class AuthController {
@@ -146,15 +148,24 @@ public class AuthController {
     }
 
     // The filter dropdown uses this. It's every account that has an organization.
-    @GetMapping("/api/organizers")
-    public List<Organizer> organizers() {
-        List<Organizer> result = new ArrayList<>();
-        for (Account a : accounts) {
-            if (a.organization() != null) {
-                result.add(new Organizer(a.ucid(), a.organization(), a.isOfficial()));
-            }
-        }
-        return result;
+    // @GetMapping("/api/organizers")
+    // public List<Organizer> organizers() {
+    //     List<Organizer> result = new ArrayList<>();
+    //     for (Account a : accounts) {
+    //         if (a.organization() != null) {
+    //             result.add(new Organizer(a.ucid(), a.organization(), a.isOfficial()));
+    //         }
+    //     }
+    //     return result;
+    // }
+
+    private List<Organizer> organizers() {
+        String sql = "SELECT UCID, organizationName, isOfficial FROM organizer";
+        return jdbc.query(sql, (rs, rowNum) -> new Organizer(
+                rs.getString("UCID"),
+                rs.getString("organizationName"),
+                rs.getBoolean("isOfficial")
+        ));
     }
 
     // Not an address. EventController calls this directly.
