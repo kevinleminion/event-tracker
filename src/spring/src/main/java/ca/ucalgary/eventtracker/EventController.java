@@ -60,6 +60,9 @@ public class EventController {
     // What the front end sends to add something to the calendar.
     public record AddRequest(int eventId) {}
 
+    // Replaces hardcoded event data with database
+    private List<Event> events = events();
+
     // ucid -> event ids that person has booked / added to their calendar
     private final Map<String, Set<Integer>> bookings = new HashMap<>();
     private final Map<String, Set<Integer>> calendars = new HashMap<>();
@@ -138,7 +141,9 @@ public class EventController {
                 eventMap.replace(eventID, event);
             }
             
-            return new ArrayList<>(eventMap.values());
+            List<Event> events = new ArrayList<>(eventMap.values());
+            return events;
+            // return new ArrayList<>(eventMap.values());
         });
     }
 
