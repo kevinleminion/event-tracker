@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { formatSlot } from '../utils/format.js';
-// Class for the popup itself when clicking on an event
+
 export default function EventDetails({
   event,
   user,
@@ -7,18 +8,25 @@ export default function EventDetails({
   isInCalendar,
   message,
   onBook,
+  onCancelBooking,
   onAddToCalendar,
+  onRemoveFromCalendar,
+  onCancelEvent,
 }) {
-  // spotsLeft is a derived attribute
+  // Cancelling an event can't be undone, so the first click only asks "are you sure?".
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+
+  // "Number of Attendees" is a derived attribute in the ERD (a count of bookings),
+  // so spots left is derived from it here.
   const spotsLeft = event.maxAttendeeLimit - event.numberOfAttendees;
   const isFull = spotsLeft <= 0;
 
   const isAttendee = user?.roles.includes('attendee') ?? false;
   const isOwnEvent = user?.ucid === event.organizerUcid;
-  // are you an attendee, or did you organize the event?
+  // Rule: add to calendar if you booked it, or you organize it.
   const canAddToCalendar = isBooked || isOwnEvent;
 
-  // error messages
+  // One line telling the user why a button is unavailable.
   let hint = '';
   if (!user) hint = 'Log in to book this event.';
   else if (!isAttendee && !isOwnEvent) hint = 'Only attendee accounts can book events.';
@@ -29,14 +37,13 @@ export default function EventDetails({
   return (
     <>
       <p>{event.eventDescription}</p>
-        {/* details within the popup itself */}
+
       <p>
         <b>Where:</b> {event.venueName}
         <br />
         <b>Organizer:</b> {event.organization} ({event.isOfficial ? 'Official' : 'Unofficial'})
         <br />
         <b>Cost:</b> {event.fee === 0 ? 'Free' : `$${event.fee}`}
-        {/* display a restriction IF it exists */}
         {event.restriction && (
           <>
             <br />
@@ -47,7 +54,6 @@ export default function EventDetails({
         <b>Spots left:</b> {spotsLeft} of {event.maxAttendeeLimit}
       </p>
 
-        {/* map the dates to the event */}
       <div>
         <b>When:</b>
         <ul>
@@ -57,7 +63,6 @@ export default function EventDetails({
         </ul>
       </div>
 
-        {/* map the tags to the event */}
       {event.tags.length > 0 && (
         <p className="tags">
           {event.tags.map((tag) => (
@@ -71,18 +76,37 @@ export default function EventDetails({
       {hint && <p className="muted">{hint}</p>}
       {message && <p role="status">{message}</p>}
 
-      {/* Action buttons, mainly booking and adding to calendar */}
       <div className="actions">
         <button className="primary" onClick={() => onBook(event.eventId)} disabled={bookDisabled}>
           {isBooked ? 'Booked' : isFull ? 'Event full' : 'Book event'}
         </button>
-        <button
-          onClick={() => onAddToCalendar(event.eventId)}
-          disabled={isInCalendar || !canAddToCalendar}
-        >
-          {isInCalendar ? 'In your calendar' : 'Add to calendar'}
-        </button>
+        {isBooked && <button onClick={() => onCancelBooking(event.eventId)}>Cancel booking</button>}
+        {isInCalendar ? ( // only show button to remove if event is in user calendar
+          <button onClick={() => onRemoveFromCalendar(event.eventId)}>Remove from calendar</button>
+        ) : (
+          <button onClick={() => onAddToCalendar(event.eventId)} disabled={!canAddToCalendar}>
+            Add to calendar
+          </button>
+        )}
       </div>
+
+      {/* Only the organizer of this event ever sees this. */}
+      {isOwnEvent &&
+        (confirmingCancel ? (
+          <div className="danger-zone">
+            <p>Cancel this event? Everyone who booked it will lose their booking.</p>
+            <div className="actions">
+              <button className="danger" onClick={() => onCancelEvent(event.eventId)}>
+                Yes, cancel event
+              </button>
+              <button onClick={() => setConfirmingCancel(false)}>Keep event</button>
+            </div>
+          </div>
+        ) : (
+          <button className="danger" onClick={() => setConfirmingCancel(true)}>
+            Cancel event
+          </button>
+        ))}
     </>
   );
 }
