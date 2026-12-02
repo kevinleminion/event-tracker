@@ -1,28 +1,40 @@
 import { useEffect, useState } from 'react';
-import { getEvents, getVenues, getOrganizers, getKeywords, createEvent } from './api/events.js';
-import { login, register, logout, getCurrentUser } from './api/auth.js';
-import { getMyBookings, bookEvent } from './api/bookings.js';
-import { getMyCalendar, addToCalendar } from './api/calendar.js';
-import NavBar from './Components/Navbar.jsx';
-import FilterPanel from './Components/FilterPanel.jsx';
-import EventList from './Components/EventList.jsx';
-import Modal from './Components/Modal.jsx';
-import LoginForm from './Components/LoginForm.jsx';
-import RegisterForm from './Components/RegisterForm.jsx';
+import {
+  getEvents,
+  getVenues,
+  getOrganizers,
+  getKeywords,
+  createEvent,
+  cancelEvent,
+  createVenue,
+  createKeyword,
+} from './api/events.js';
+import { login, register, logout, getCurrentUser, becomeOrganizer } from './api/auth.js';
+import { getMyBookings, bookEvent, cancelBooking } from './api/bookings.js';
+import { getMyCalendar, addToCalendar, removeFromCalendar } from './api/calendar.js';
+import NavBar from './components/NavBar.jsx';
+import FilterPanel from './components/FilterPanel.jsx';
+import EventList from './components/EventList.jsx';
+import Modal from './components/Modal.jsx';
+import LoginForm from './components/LoginForm.jsx';
+import RegisterForm from './components/RegisterForm.jsx';
 import EventDetails from './Components/EventDetails.jsx';
-import CalendarView from './Components/CalendarView.jsx';
-import CreateEventForm from './Components/CreateEventForm.jsx';
+import CalendarView from './components/CalendarView.jsx';
+import CreateEventForm from './components/CreateEventForm.jsx';
+import BecomeOrganizerForm from './components/BecomeOrganizerForm.jsx';
 
-function App() {
-    // set imported data to nothing
+export default function App() {
+  // ---- Data from api/ ----
   const [events, setEvents] = useState([]);
   const [venues, setVenues] = useState([]);
   const [organizers, setOrganizers] = useState([]);
   const [keywords, setKeywords] = useState([]);
 
-  // base state of the UI, nothing should be set or open
+  // ---- UI state ----
   const [user, setUser] = useState(null); // null = logged out, else { ucid, name, roles }
   const [filters, setFilters] = useState({ venue: '', organizer: '', date: '', keywords: [] });
+  // Which popup is open? null, or
+  // { type: 'login' | 'register' | 'event' | 'calendar' | 'create' | 'organizer', eventId? }
   const [modal, setModal] = useState(null);
   const [pendingEventId, setPendingEventId] = useState(null); // event the user tried to book while logged out
   const [message, setMessage] = useState(''); // feedback shown inside the event popup
@@ -85,7 +97,7 @@ function App() {
     modal?.type === 'event' ? events.find((e) => e.eventId === modal.eventId) : null;
   const calendarEvents = events.filter((e) => calendarIds.includes(e.eventId));
 
-    // ---- Functions ----
+  // ---- Actions ----
   const closeModal = () => {
     setModal(null);
     setPendingEventId(null);
@@ -97,8 +109,8 @@ function App() {
     setModal({ type: 'event', eventId });
   };
 
-  // load user data after login,
-  // returns them to the event they were hovering if it exists.
+  // After login/register: load their data first (so "Booked" shows right away),
+  // then return to the event they were trying to book, if any.
   async function afterAuth(loggedIn) {
     await loadUserData();
     setUser(loggedIn);
@@ -107,7 +119,7 @@ function App() {
     setPendingEventId(null);
   }
 
-  // registration/login functions, throw an error if something fails.
+  // These throw on failure; the form catches the error and shows the message.
   async function handleLogin(ucid, password) {
     await afterAuth(await login(ucid, password));
   }
@@ -126,7 +138,7 @@ function App() {
 
   async function handleBook(eventId) {
     if (!user) {
-      // prompt the user to log in if they aren't already
+      // Book Event <<include>> Log In: ask them to log in, then bring them back here.
       setPendingEventId(eventId);
       setModal({ type: 'login' });
       return;
@@ -134,7 +146,6 @@ function App() {
     try {
       await bookEvent(eventId);
       await refreshEvents(); // the attendee count changed
-      // add booking to list
       setBookedIds((ids) => (ids.includes(eventId) ? ids : [...ids, eventId]));
       setMessage('Booked! You can now add it to your calendar.');
     } catch (err) {
@@ -152,15 +163,65 @@ function App() {
     }
   }
 
+  async function handleCancelBooking(eventId) {
+    try {
+      await cancelBooking(eventId);
+      await refreshEvents(); // the attendee count dropped
+      await loadUserData(); // the calendar entry may have been removed too
+      setMessage('Booking cancelled.');
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleRemoveFromCalendar(eventId) {
+    try {
+      await removeFromCalendar(eventId);
+      setCalendarIds((ids) => ids.filter((id) => id !== eventId));
+      setMessage('Removed from your calendar.');
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function handleCancelEvent(eventId) {
+    try {
+      await cancelEvent(eventId);
+      closeModal(); // first, so a slow refresh below can't close a popup opened later
+      await refreshEvents(); // the event is gone from the list
+      await loadUserData(); // so are the bookings and calendar entries for it
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
   async function handleCreateEvent(draft) {
     await createEvent(draft); // throws on failure; the form shows the message
     await refreshEvents();
     closeModal();
   }
 
+  // These two throw on failure; the form shows the message.
+  async function handleCreateVenue(venue) {
+    await createVenue(venue);
+    setVenues(await getVenues());
+  }
+
+  async function handleCreateKeyword(tag) {
+    await createKeyword(tag);
+    setKeywords(await getKeywords());
+  }
+
+  // The server returns the updated user, now with the "organizer" role.
+  async function handleBecomeOrganizer(organization) {
+    const updated = await becomeOrganizer(organization);
+    setOrganizers(await getOrganizers()); // they now show up in the Organizer filter
+    setUser(updated); // do this last: it makes the popup disappear
+    closeModal();
+  }
+
   return (
     <>
-     {/* create navbar with base links */}
       <NavBar
         user={user}
         isOrganizer={isOrganizer}
@@ -168,18 +229,16 @@ function App() {
         onRegister={() => setModal({ type: 'register' })}
         onCalendar={() => setModal({ type: 'calendar' })}
         onCreate={() => setModal({ type: 'create' })}
+        onBecomeOrganizer={() => setModal({ type: 'organizer' })}
         onLogout={handleLogout}
       />
 
-      {/* body of the webpage */}
       <main>
-        {/* sets an error if something happens during the loading process */}
         {loadError && (
           <p role="alert" className="banner">
             {loadError}
           </p>
         )}
-        {/* filters */}
         <FilterPanel
           filters={filters}
           setFilters={setFilters}
@@ -190,7 +249,6 @@ function App() {
         <EventList events={visibleEvents} onOpen={openEvent} />
       </main>
 
-      {/* all of the popups, hidden until interacted with */}
       {modal?.type === 'login' && (
         <Modal title={pendingEventId ? 'Log in to book' : 'Log in'} onClose={closeModal}>
           <LoginForm onSubmit={handleLogin} onSwitch={() => setModal({ type: 'register' })} />
@@ -203,7 +261,6 @@ function App() {
         </Modal>
       )}
 
-      {/* event popups, includes details and everything */}
       {selectedEvent && (
         <Modal title={selectedEvent.eventName} onClose={closeModal}>
           <EventDetails
@@ -213,7 +270,10 @@ function App() {
             isInCalendar={calendarIds.includes(selectedEvent.eventId)}
             message={message}
             onBook={handleBook}
+            onCancelBooking={handleCancelBooking}
             onAddToCalendar={handleAddToCalendar}
+            onRemoveFromCalendar={handleRemoveFromCalendar}
+            onCancelEvent={handleCancelEvent}
           />
         </Modal>
       )}
@@ -226,11 +286,21 @@ function App() {
 
       {modal?.type === 'create' && isOrganizer && (
         <Modal title="Create event" onClose={closeModal}>
-          <CreateEventForm venues={venues} keywords={keywords} onSubmit={handleCreateEvent} />
+          <CreateEventForm
+            venues={venues}
+            keywords={keywords}
+            onSubmit={handleCreateEvent}
+            onAddVenue={handleCreateVenue}
+            onAddKeyword={handleCreateKeyword}
+          />
+        </Modal>
+      )}
+
+      {modal?.type === 'organizer' && user && !isOrganizer && (
+        <Modal title="Become an organizer" onClose={closeModal}>
+          <BecomeOrganizerForm onSubmit={handleBecomeOrganizer} />
         </Modal>
       )}
     </>
   );
 }
-
-export default App
