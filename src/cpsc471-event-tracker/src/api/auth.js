@@ -21,6 +21,12 @@ export const register = (details) =>
 export const logout = () =>
   USE_MOCK ? mockLogout() : request('/api/auth/logout', { method: 'POST' });
 
+// Turns a logged-in attendee into an organizer too. Returns the updated user (with the new role).
+export const becomeOrganizer = (organization) =>
+  USE_MOCK
+    ? mockBecomeOrganizer(organization)
+    : request('/api/auth/become-organizer', { method: 'POST', body: { organization } });
+
 // ---- mock implementation ----
 // Never hand the password back to the UI.
 const withoutPassword = ({ password, ...rest }) => rest;
@@ -56,4 +62,17 @@ async function mockRegister(details) {
 async function mockLogout() {
   session.user = null;
   return delay(null, 50);
+}
+
+async function mockBecomeOrganizer(organization) {
+  const user = session.user;
+  if (!user) throw new Error('Please log in first.');
+  if (user.roles.includes('organizer')) throw new Error('You are already an organizer.');
+  if (!organization?.trim()) throw new Error('Please enter your organization.');
+
+  organizers.push({ ucid: user.ucid, organization: organization.trim(), isOfficial: false });
+  const stored = users.find((u) => u.ucid === user.ucid);
+  if (stored) stored.roles = [...stored.roles, 'organizer'];
+  session.user = { ...user, roles: [...user.roles, 'organizer'] };
+  return delay({ ...session.user });
 }
