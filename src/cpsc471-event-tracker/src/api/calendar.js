@@ -1,4 +1,4 @@
-// Saving events to the user's calendar.
+// Saving events to the user's calendar, and taking them out again.
 // Rule: an attendee can add events they booked; an organizer can add their own events.
 
 import { events } from '../mock/data.js';
@@ -14,6 +14,9 @@ export const getMyCalendar = () =>
 export const addToCalendar = (eventId) =>
   USE_MOCK ? mockAdd(eventId) : request('/api/calendar', { method: 'POST', body: { eventId } });
 
+export const removeFromCalendar = (eventId) =>
+  USE_MOCK ? mockRemove(eventId) : request(`/api/calendar/${eventId}`, { method: 'DELETE' });
+
 // ---- mock implementation ----
 async function mockAdd(eventId) {
   const user = session.user;
@@ -28,5 +31,15 @@ async function mockAdd(eventId) {
 
   const mine = session.calendars[user.ucid] ?? [];
   if (!mine.includes(eventId)) session.calendars[user.ucid] = [...mine, eventId];
+  return delay(null);
+}
+
+async function mockRemove(eventId) {
+  const user = session.user;
+  if (!user) throw new Error('Please log in first.');
+
+  session.calendars[user.ucid] = (session.calendars[user.ucid] ?? []).filter(
+    (id) => id !== eventId,
+  );
   return delay(null);
 }
