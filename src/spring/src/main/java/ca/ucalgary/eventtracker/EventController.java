@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import ca.ucalgary.eventtracker.EventController.EventDate;
 import jakarta.servlet.http.HttpSession;
 
 @RestController
@@ -64,7 +65,6 @@ public class EventController {
 
     @GetMapping("/api/events")
     public synchronized List<Event> events() {
-        // joining all the tables like this is probably bad practice, but it works
         String sql = """
             SELECT 
                 event.eventID, 
@@ -74,70 +74,66 @@ public class EventController {
                 org.UCID,
                 org.organizationName,
                 org.isOfficial,
-                TO_CHAR(evdate.calendarDate, 'YYYY-MM-DD') as calendarDate,
-                TO_CHAR(evdate.startTime, 'HH24:MI') as startTime,
-                TO_CHAR(evdate.endTime, 'HH24:MI') as endTime,
-                evtag.tag,
-                atdres.attendeeRestriction,
-                atdfee.payment,
                 venue.capacity
             FROM
                 event
                 JOIN organizer_organizes_event ooe      ON event.eventID = ooe.eventID
                 JOIN organizer org                      ON ooe.UCID = org.UCID
-                JOIN event_date evdate                  ON event.eventID = evdate.eventID
-                LEFT JOIN event_is_tagged_with evtag    ON event.eventID = evtag.eventID
-                LEFT JOIN attendee_restriction atdres   ON evtag.tag = atdres.tag
-                LEFT JOIN attendance_fee atdfee         ON evtag.tag = atdfee.tag
                 JOIN venue                              ON event.venueName = venue.venueName
             """;
 
-        return jdbcTemplate.query(sql, rs -> {
-            Map<Integer, Event> eventMap = new LinkedHashMap<>();
-            while (rs.next()) {
-                
-                int eventID = rs.getInt("eventID");
-                if (!eventMap.containsKey(eventID)) { //add to entry if it does not exist
-                    String sqlAttendees = """
-                        SELECT COUNT(*)
-                        FROM attendee_can_book_event
-                        WHERE eventID = ?
-                    """;
-                    Integer attendees = jdbcTemplate.queryForObject(sqlAttendees, Integer.class, eventID);
+        return jdbcTemplate.query(sql, (rs, N) -> {
+            int eventID = rs.getInt("eventID");
 
-                    Event event = new Event (
-                        rs.getInt("eventID"),
-                        rs.getString("eventName"),
-                        rs.getString("eventDescription"),
-                        rs.getString("venueName"),
-                        rs.getString("UCID"),
-                        rs.getString("organizationName"),
-                        rs.getBoolean("isOfficial"),
-                        new ArrayList<>(),
-                        new ArrayList<>(),
-                        rs.getInt("payment"),
-                        rs.getString("attendeeRestriction"),
-                        rs.getInt("capacity"),
-                        attendees
-                    );
-                    eventMap.put(eventID, event);
-                }
+            String sqlAttendees = """
+                SELECT COUNT(*)
+                FROM attendee_can_book_event
+                WHERE eventID = ?
+            """;
+            Integer attendees = jdbcTemplate.queryForObject(sqlAttendees, Integer.class, eventID);
 
+            String sqlDates = """
+                SELECT
+                    TO_CHAR(calendarDate, 'YYYY-MM-DD') as calendarDate,
+                    TO_CHAR(startTime, 'HH24:MI') as startTime,
+                    TO_CHAR(endTime, 'HH24:MI') as endTime
+                FROM event_date
+                WHERE eventId = ?
+            """;
+            List<EventDate> dateInfo = jdbcTemplate.query(sqlDates, (rs1, N1) -> {
                 EventDate date = new EventDate(
-                    rs.getString("calendarDate"),
-                    rs.getString("startTime"),
-                    rs.getString("endTime")
-                );
-                String tag = rs.getString("tag");
+                        rs1.getString("calendarDate"),
+                        rs1.getString("startTime"),
+                        rs1.getString("endTime")
+                    );
+                return date;
+            }, eventID);
 
-                Event event = eventMap.get(eventID);
-                event.dates.add(date);
-                event.tags.add(tag);
-                eventMap.replace(eventID, event);
-            }
+            String sqlKeywords = """
+                SELECT tag
+                FROM event_is_tagged_with
+                WHERE eventID = ?
+            """;
+            List<String> keywords = jdbcTemplate.query(sqlKeywords, (rs1, N1) -> {
+                return rs1.getString("tag");
+            }, eventID);
             
-            List<Event> events = new ArrayList<>(eventMap.values());
-            return events;
+            Event event = new Event (
+                rs.getInt("eventID"),
+                rs.getString("eventName"),
+                rs.getString("eventDescription"),
+                rs.getString("venueName"),
+                rs.getString("UCID"),
+                rs.getString("organizationName"),
+                rs.getBoolean("isOfficial"),
+                dateInfo,
+                keywords,
+                0,
+                "",
+                rs.getInt("capacity"),
+                attendees
+            );
+            return event;
         });
     }
 
@@ -306,6 +302,16 @@ public class EventController {
     //         SELECT COUNT(*)
     //         FROM attendee_calendar_can_keep_event
     //         WHERE UCID = ? AND eventID = ?
+    //     """;
+    //     Integer count = jdbcTemplate.queryForObject(sql, Integer.class, UCID, eventID);
+    //     return count != null && count > 0;
+    // }
+
+    // private boolean find(int eventID) {
+    //     String sql = """
+    //         SELECT COUNT(*)
+    //         FROM event
+    //         WHERE eventID = ?
     //     """;
     //     Integer count = jdbcTemplate.queryForObject(sql, Integer.class, UCID, eventID);
     //     return count != null && count > 0;
