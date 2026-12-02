@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
@@ -28,8 +27,8 @@ public class AuthController {
                             @JsonProperty("isOfficial") boolean isOfficial) {}
 
     // Everything we know about a person. For plain attendees, organization is null.
-    private record Account(String ucid, String name, String password, List<String> roles,
-                           String organization, boolean isOfficial) {}
+    // private record Account(String ucid, String name, String password, List<String> roles,
+    //                        String organization, boolean isOfficial) {}
 
     public record LoginRequest(String ucid, String password) {}
 
@@ -38,13 +37,13 @@ public class AuthController {
                                   @JsonProperty("isOrganizer") boolean isOrganizer,
                                   String organization) {}
 
-    private final List<Account> accounts = new CopyOnWriteArrayList<>(List.of(
-        new Account("30000010", "Sam Lee", "pass", List.of("attendee"), null, false),
-        new Account("30000001", "Alex Chen", "pass", List.of("attendee", "organizer"),
-                    "Computer Science Club", false),
-        new Account("30000002", "SU Events", "pass", List.of("organizer"),
-                    "Students' Union", true)
-    ));
+    // private final List<Account> accounts = new CopyOnWriteArrayList<>(List.of(
+    //     new Account("30000010", "Sam Lee", "pass", List.of("attendee"), null, false),
+    //     new Account("30000001", "Alex Chen", "pass", List.of("attendee", "organizer"),
+    //                 "Computer Science Club", false),
+    //     new Account("30000002", "SU Events", "pass", List.of("organizer"),
+    //                 "Students' Union", true)
+    // ));
 
     private final JdbcTemplate jdbc;
 
