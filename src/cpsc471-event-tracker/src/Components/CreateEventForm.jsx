@@ -1,29 +1,32 @@
 import { useState } from 'react';
 import ChipPicker from './ChipPicker.jsx';
+import AddVenueBox from '../Components/AddVenueBox.jsx';
 
 const emptyDate = { calendarDate: '', startTime: '', endTime: '' };
 
-// Code to create an event, specific to organizers
+// Choices instead of typing: the spec rewards click-based input.
 const FEE_OPTIONS = [0, 5, 10, 20];
 const RESTRICTION_OPTIONS = ['UofC students only', '18+'];
 
-export default function CreateEventForm({ venues, keywords, onSubmit }) {
-    // default to empty
+// onSubmit(event), onAddVenue(venue) and onAddKeyword(tag) are async and throw on failure.
+export default function CreateEventForm({ venues, keywords, onSubmit, onAddVenue, onAddKeyword }) {
   const [draft, setDraft] = useState({
     eventName: '',
     eventDescription: '',
     venueName: '',
-    dates: [{ ...emptyDate }], // an event can have several dates 
+    dates: [{ ...emptyDate }], // an event can have several dates (Event Date is a weak entity)
     tags: [],
     fee: 0,
     restriction: '',
   });
   const [error, setError] = useState('');
+  const [newTag, setNewTag] = useState('');
+  const [tagError, setTagError] = useState('');
 
   const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
-  const selectedVenue = venues.find((v) => v.venueName === draft.venueName); // search for selected venue
+  const selectedVenue = venues.find((v) => v.venueName === draft.venueName);
 
-  const update = (field, value) => setDraft((d) => ({ ...d, [field]: value })); // set draft changes the pending output
+  const update = (field, value) => setDraft((d) => ({ ...d, [field]: value }));
 
   // ---- the list of dates ----
   const updateDate = (index, field, value) =>
@@ -39,12 +42,42 @@ export default function CreateEventForm({ venues, keywords, onSubmit }) {
   const toggleTag = (tag) =>
     update('tags', draft.tags.includes(tag) ? draft.tags.filter((t) => t !== tag) : [...draft.tags, tag]);
 
+  // ---- adding things that aren't in the lists yet ----
+  async function addVenue(venue) {
+    await onAddVenue(venue); // throws on failure; the venue box shows the message
+    update('venueName', venue.venueName); // select the venue they just added
+  }
+
+  async function addKeyword() {
+    const tag = newTag.trim().toLowerCase();
+    if (!tag) {
+      setTagError('Please type a keyword first.');
+      return;
+    }
+    setTagError('');
+    try {
+      await onAddKeyword(tag);
+      setDraft((d) => (d.tags.includes(tag) ? d : { ...d, tags: [...d.tags, tag] }));
+      setNewTag('');
+    } catch (err) {
+      setTagError(err.message);
+    }
+  }
+
+  // Enter would otherwise submit the whole Create Event form.
+  function addKeywordOnEnter(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addKeyword();
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (draft.dates.some((d) => d.endTime <= d.startTime)) {
       setError('Each date needs an end time after its start time.');
       return;
-    } // submit the form
+    }
     setError('');
     try {
       await onSubmit({
@@ -58,7 +91,6 @@ export default function CreateEventForm({ venues, keywords, onSubmit }) {
   }
 
   return (
-    // return the actual form with all of its data 
     <form onSubmit={handleSubmit}>
       <label>
         Event name
@@ -95,6 +127,7 @@ export default function CreateEventForm({ venues, keywords, onSubmit }) {
       {selectedVenue && (
         <p className="muted">Capacity {selectedVenue.capacity}, which becomes the attendee limit.</p>
       )}
+      <AddVenueBox onAdd={addVenue} />
 
       {draft.dates.map((row, i) => (
         <div className="date-row" key={i}>
@@ -140,6 +173,24 @@ export default function CreateEventForm({ venues, keywords, onSubmit }) {
       <div className="filter-group" role="group" aria-label="Keywords">
         Keywords
         <ChipPicker options={keywords} selected={draft.tags} onToggle={toggleTag} />
+        <div className="inline-add">
+          <input
+            aria-label="New keyword"
+            placeholder="New keyword"
+            maxLength={30}
+            value={newTag}
+            onChange={(e) => setNewTag(e.target.value)}
+            onKeyDown={addKeywordOnEnter}
+          />
+          <button type="button" onClick={addKeyword}>
+            Add keyword
+          </button>
+        </div>
+        {tagError && (
+          <p role="alert" className="error">
+            {tagError}
+          </p>
+        )}
       </div>
 
       <label>

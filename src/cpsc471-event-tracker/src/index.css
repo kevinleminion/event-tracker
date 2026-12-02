@@ -1,4 +1,6 @@
-/* ---- Base document colors ---- */
+/* Mobile-first: the base styles are for phones, the @media block at the bottom
+   adjusts for small screens in modals. */
+
 :root {
   --red: #b3282d;
   --ink: #1c2430;
@@ -30,7 +32,7 @@ body {
   margin: 0;
 }
 
-/* ---- Buttons and inputs ---- */
+/* ---- Buttons and inputs (44px tall = easy to tap) ---- */
 button {
   font: inherit;
   min-height: 44px;
@@ -233,6 +235,56 @@ input[type='checkbox'] {
 .date-row label:first-child,
 .date-row .remove {
   grid-column: 1 / -1;
+}
+
+/* A text box with its "Add" button beside it (new keyword). */
+.inline-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+
+.inline-add input {
+  flex: 1 1 10rem;
+}
+
+/* Collapsible "add a new venue" box inside the Create Event form. */
+details.add-box {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 0.75rem;
+}
+
+details.add-box summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.add-box-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+/* Cancelling an event can't be undone, so it looks different from normal buttons. */
+button.danger {
+  color: #9b1c1c;
+  border-color: #9b1c1c;
+}
+
+.danger-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid #9b1c1c;
+  border-radius: 8px;
+  background: #fdecec;
 }
 
 /* ---- Modal (native <dialog>) ---- */

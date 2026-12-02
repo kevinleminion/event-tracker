@@ -14,7 +14,7 @@ export default function AddVenueBox({ onAdd }) {
     const cap = Number(capacity);
     if (!venueName.trim()) {
       setError('Please enter a venue name.');
-      return;
+      return; 
     }
     if (!Number.isInteger(cap) || cap <= 0) {
       setError('Capacity must be a whole number above 0.');
