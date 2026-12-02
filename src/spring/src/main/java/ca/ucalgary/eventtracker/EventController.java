@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import ca.ucalgary.eventtracker.EventController.EventDate;
 import jakarta.servlet.http.HttpSession;
 
 @RestController
@@ -55,10 +54,6 @@ public class EventController {
 
     // What the front end sends to add something to the calendar.
     public record AddRequest(int eventId) {}
-
-    // ucid -> event ids that person has booked / added to their calendar
-    // private final Map<String, Set<Integer>> bookings = new HashMap<>(); //**************************************************** */
-    // private final Map<String, Set<Integer>> calendars = new HashMap<>();
 
     // Temporary copy of the venue capacities. Oracle's venue table replaces this later.
     private static final Map<String, Integer> VENUE_CAPACITY = Map.of(
@@ -196,7 +191,6 @@ public class EventController {
         Event created = new Event(newId, body.eventName(), body.eventDescription(),
             body.venueName(), organizer.ucid(), organizer.organization(), organizer.isOfficial(),
             List.copyOf(body.dates()), List.copyOf(tags), body.fee(), restriction, capacity, 0);
-        // events.add(created);
         return ResponseEntity.ok(created);
     }
 
@@ -213,12 +207,11 @@ public class EventController {
             FROM attendee_can_book_event
             WHERE UCID = ?
         """;
-        List<String> bookEvents = jdbcTemplate.query(sql, (rs, rowNum) -> {
-            return rs.getString("eventID");
+        List<Integer> bookEvents = jdbcTemplate.query(sql, (rs, rowNum) -> {
+            return rs.getInt("eventID");
         }, user.ucid());
 
         return ResponseEntity.ok(bookEvents);
-        // return ResponseEntity.ok(List.copyOf(bookings.getOrDefault(user.ucid(), Set.of())));
     }
 
     @PostMapping("/api/events/{id}/book")
@@ -235,22 +228,16 @@ public class EventController {
             return error(404, "Event not found.");
         }
         boolean booked = hasBooked(user.ucid(), id);
-        // Set<Integer> mine = bookings.computeIfAbsent(user.ucid(), k -> new HashSet<>());
-        // if (mine.contains(id)) {
-        //     return error(409, "You already booked this event.");
-        // }
         if (booked) {
             return error(409, "You already booked this event.");
         }
         if (event.numberOfAttendees() >= event.maxAttendeeLimit()) {
             return error(409, "Sorry, this event is full.");
         }
-        // mine.add(id);
 
         String sql = "INSERT INTO attendee_can_book_event VALUES (?, ?)";
         jdbcTemplate.update(sql, user.ucid(), id);
 
-        // raiseAttendeeCount(id);
         return ResponseEntity.noContent().build();
     }
 
@@ -266,12 +253,11 @@ public class EventController {
             FROM attendee_calendar_can_keep_event
             WHERE UCID = ?
         """;
-        List<String> keptEvents = jdbcTemplate.query(sql, (rs, rowNum) -> {
-            return rs.getString("eventID");
+        List<Integer> keptEvents = jdbcTemplate.query(sql, (rs, rowNum) -> {
+            return rs.getInt("eventID");
         }, user.ucid());
 
         return ResponseEntity.ok(keptEvents);
-        // return ResponseEntity.ok(List.copyOf(calendars.getOrDefault(user.ucid(), Set.of())));
     }
 
     @PostMapping("/api/calendar")
@@ -287,13 +273,11 @@ public class EventController {
         }
         
         boolean booked = hasBooked(user.ucid(), body.eventId());
-        // boolean booked = bookings.getOrDefault(user.ucid(), Set.of()).contains(body.eventId());
         boolean organizesIt = event.organizerUcid().equals(user.ucid());
 
         if (!booked && !organizesIt) {
             return error(409, "Book this event before adding it to your calendar.");
         }
-        // calendars.computeIfAbsent(user.ucid(), k -> new HashSet<>()).add(body.eventId());
 
         String sql = "INSERT INTO attendee_calendar_can_keep_event VALUES (?, ?)";
         jdbcTemplate.update(sql, user.ucid(), body.eventId());
@@ -402,24 +386,6 @@ public class EventController {
 
         return foundEvent;
     }
-
-    // Below code should not be needed anymore since we just count the number of attendees from attendee_can_book_event
-
-    // Records can't be edited, so we swap in a copy with the count raised by one.
-    // private void raiseAttendeeCount(int eventId) {
-    //     String sqlSize = "SELECT COUNT(*) FROM event";
-    //     Integer size = jdbcTemplate.queryForObject(sqlSize, Integer.class);
-
-    //     for (int i = 0; i < size; i++) {
-    //         Event e = events.get(i);
-    //         if (e.eventId() == eventId) {
-    //             events.set(i, new Event(e.eventId(), e.eventName(), e.eventDescription(),
-    //                 e.venueName(), e.organizerUcid(), e.organization(), e.isOfficial(),
-    //                 e.dates(), e.tags(), e.fee(), e.restriction(),
-    //                 e.maxAttendeeLimit(), e.numberOfAttendees() + 1));
-    //         }
-    //     }
-    // }
 
     private ResponseEntity<?> error(int status, String message) {
         return ResponseEntity.status(status).body(Map.of("message", message));
