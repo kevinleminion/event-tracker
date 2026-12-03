@@ -95,7 +95,12 @@ export default function App() {
 
   const selectedEvent =
     modal?.type === 'event' ? events.find((e) => e.eventId === modal.eventId) : null;
-  const calendarEvents = events.filter((e) => calendarIds.includes(e.eventId));
+    // Organizer calendar: the events this user created (the server adds them automatically).
+  const organizingEvents = user ? events.filter((e) => e.organizerUcid === user.ucid) : [];
+  // Attendee calendar: kept events, minus the ones already listed as organizing (no duplicates).
+  const calendarEvents = events.filter(
+    (e) => calendarIds.includes(e.eventId) && !organizingEvents.some((o) => o.eventId === e.eventId),
+  );
 
   // ---- Actions ----
   const closeModal = () => {
