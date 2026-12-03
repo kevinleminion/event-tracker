@@ -100,4 +100,7 @@ export const events = [
     maxAttendeeLimit: 300,
     numberOfAttendees: 88,
   },
+  
 ];
+
+export const keywords = [...new Set(events.flatMap((e) => e.tags))].sort();

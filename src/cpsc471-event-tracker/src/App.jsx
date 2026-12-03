@@ -12,16 +12,16 @@ import {
 import { login, register, logout, getCurrentUser, becomeOrganizer } from './api/auth.js';
 import { getMyBookings, bookEvent, cancelBooking } from './api/bookings.js';
 import { getMyCalendar, addToCalendar, removeFromCalendar } from './api/calendar.js';
-import NavBar from './components/NavBar.jsx';
-import FilterPanel from './components/FilterPanel.jsx';
-import EventList from './components/EventList.jsx';
-import Modal from './components/Modal.jsx';
-import LoginForm from './components/LoginForm.jsx';
-import RegisterForm from './components/RegisterForm.jsx';
+import NavBar from './Components/Navbar.jsx';
+import FilterPanel from './Components/FilterPanel.jsx';
+import EventList from './Components/EventList.jsx';
+import Modal from './Components/Modal.jsx';
+import LoginForm from './Components/LoginForm.jsx';
+import RegisterForm from './Components/RegisterForm.jsx';
 import EventDetails from './Components/EventDetails.jsx';
-import CalendarView from './components/CalendarView.jsx';
-import CreateEventForm from './components/CreateEventForm.jsx';
-import BecomeOrganizerForm from './components/BecomeOrganizerForm.jsx';
+import CalendarView from './Components/CalendarView.jsx';
+import CreateEventForm from './Components/CreateEventForm.jsx';
+import BecomeOrganizerForm from './Components/BecomeOrganizerForm.jsx';
 
 export default function App() {
   // ---- Data from api/ ----
