@@ -37,12 +37,27 @@ public class VenueController {
     @PostMapping("/api/venues")
     public synchronized ResponseEntity<?> addVenue(@RequestBody CreateRequest body, HttpSession session) {
         AuthController.User user = currentUser(session);
-         String sql = "INSERT INTO venue VALUES (?, ?, ?)";
-         jdbcTemplate.update(sql, body.venueName(), body.address(), body.capacity());
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+
+        String sqlVenues = "SELECT venueName FROM venue";
+        List<String> venues = jdbcTemplate.queryForList(sqlVenues, String.class);
+        if (venues.contains(body.venueName)) {
+            return error(400, "Venue already exists.");
+        }
+
+        String sql = "INSERT INTO venue VALUES (?, ?, ?)";
+        jdbcTemplate.update(sql, body.venueName(), body.address(), body.capacity());
         return ResponseEntity.noContent().build();
     }
 
     private AuthController.User currentUser(HttpSession session) {
         return (AuthController.User) session.getAttribute("user");
     }
+
+    private ResponseEntity<?> error(int status, String message) {
+        return ResponseEntity.status(status).body(Map.of("message", message));
+    }
+
 }
