@@ -20,6 +20,8 @@ import jakarta.servlet.http.HttpSession;
 
 @RestController
 public class AuthController {
+    private final String fileName = "eventTracker1"; //fileName is for calendars; in intended build each user only has 1 atendeeCalendar and may have 1 organizerCalendar
+                                              //exists for future development regarding multiple calendars and/or downloading calendars.
 
     public record User(String ucid, String name, List<String> roles) {}
 
@@ -150,22 +152,33 @@ public class AuthController {
         session.invalidate();
         return ResponseEntity.noContent().build();
     }
-    /*
+    
+    public record joinOrganizationRequest(String organization) {}
     @PostMapping("/api/auth/become-organizer")
-    public ResponseEntity<?> becomeOrganizer(@RequestBody RegisterRequest body, HttpSession session) {
+    public ResponseEntity<?> becomeOrganizer(@RequestBody joinOrganizationRequest body, HttpSession session) {
+        User user = (User) session.getAttribute("user");
+        if (user == null) {
+            return ResponseEntity.status(401).body(Map.of("message", "Not logged in"));
+        }
         if ((body.organization() == null || body.organization().isBlank())) {
             return ResponseEntity.status(400)
                 .body(Map.of("message", "Please enter your organization."));
-        }
+        }   
+    
         try{
-         if (body.isOrganizer()) {
-                jdbc.update("INSERT INTO organizer (UCID, email, phoneNumber, accountPassword, "
-                        + "organizationName, isOfficial, firstName, lastName) "
-                        + "VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
-                    body.ucid(), body.email(), body.phone(), body.password(),
-                    body.organization().trim(), body.firstName(), body.lastName());
-            }
-            // insertion is based on previously written insertion statements
+            String sql = """
+            INSERT INTO organizer
+                (UCID, email, phoneNumber, accountPassword,
+                organizationName, isOfficial, firstName, lastName)
+            SELECT UCID, email, phoneNumber, accountPassword,
+                ?, 0, firstName, lastName
+            FROM attendee
+            WHERE UCID = ?
+            """;
+            jdbc.update(sql, body.organization().trim(),user.ucid());
+            jdbc.update("INSERT INTO organizer_calendar (UCID, fileName) VALUES (?, ?)",
+                user.ucid(), "eventTracker1");
+             // insertion is based on previously written insertion statements
         } catch (DuplicateKeyException e) {
             return ResponseEntity.status(409)
                 .body(Map.of("message", "That UCID already has an account."));
@@ -173,9 +186,13 @@ public class AuthController {
             return ResponseEntity.status(409)
                 .body(Map.of("message", "Could not create the account."));
         }
+        List<String> roles = List.of("attendee", "organizer");
+        user = new User(user.ucid(), user.name(), roles);
+        session.setAttribute("user", user);
+        return ResponseEntity.ok(user);
     }
         
-   */
+
     // The filter dropdown uses this. It's every account that has an organization.
     // @GetMapping("/api/organizers")
     // public List<Organizer> organizers() {
