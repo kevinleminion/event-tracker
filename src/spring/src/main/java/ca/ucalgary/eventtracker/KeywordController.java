@@ -19,8 +19,11 @@ public record CreateRequest( String tag, LocalDateTime createdAt) {}
 
     private final JdbcTemplate jdbcTemplate;
 
-    public KeywordController(JdbcTemplate jdbcTemplate) {
+    private final AuthController people;
+
+    public KeywordController(JdbcTemplate jdbcTemplate, AuthController people) {
         this.jdbcTemplate = jdbcTemplate;
+        this.people = people;
     }
 
     @GetMapping("/api/keywords") // whenever this address is requested run the method below
@@ -34,6 +37,10 @@ public record CreateRequest( String tag, LocalDateTime createdAt) {}
         AuthController.User user = currentUser(session);
         if (user == null) {
             return error(401, "Please log in first.");
+        }
+        AuthController.Organizer organizer = people.findOrganizer(user.ucid()).orElse(null);
+        if (!user.roles().contains("organizer") || organizer == null) {
+            return error(403, "Only organizers can create events.");
         }
 
         String sqlTags = "SELECT tag FROM keyword";
