@@ -8,10 +8,10 @@ import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -280,8 +280,7 @@ public class EventController {
     }
 
     @PostMapping("/api/calendar")
-    public synchronized ResponseEntity<?> addToCalendar(@RequestBody AddRequest body,
-                                                        HttpSession session) {
+    public synchronized ResponseEntity<?> addToCalendar(@RequestBody AddRequest body, HttpSession session) {
         AuthController.User user = currentUser(session);
         if (user == null) {
             return error(401, "Please log in first.");
@@ -303,7 +302,8 @@ public class EventController {
 
         return ResponseEntity.noContent().build();
     }
-     @DeleteMapping("/api/calendar/{eventId}")
+    
+    @DeleteMapping("/api/calendar/{eventId}")
     public synchronized ResponseEntity<?> removeFromCalendar(@PathVariable("eventId") int eventId, HttpSession session) {
         AuthController.User user = currentUser(session);
         if (user == null) {
@@ -324,10 +324,72 @@ public class EventController {
         DELETE FROM attendee_calendar_can_keep_event
         WHERE UCID = ? AND fileName = ? AND eventID = ?
         """;
-        jdbcTemplate.update(sql, user.ucid(),fileName, eventId);
+        jdbcTemplate.update(sql, user.ucid(), fileName, eventId);
         
         return ResponseEntity.noContent().build();
     }
+
+    @DeleteMapping("/api/events/{id}/book")
+    public synchronized ResponseEntity<?> cancelBooking(@PathVariable("id") int id, HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        if (!user.roles().contains("attendee")) {
+            return error(409, "Only attendee accounts can unbook events.");
+        }
+        Event event = find(id);
+        if (event == null) {
+            return error(404, "Event not found.");
+        }
+        boolean booked = hasBooked(user.ucid(), id);
+        // Set<Integer> mine = bookings.computeIfAbsent(user.ucid(), k -> new HashSet<>());
+        // if (mine.contains(id)) {
+        //     return error(409, "You already booked this event.");
+        // }
+        if (!booked) {
+            return error(409, "You have not booked this event.");
+        }
+        // mine.add(id);
+
+        String sql = """
+        DELETE FROM attendee_can_book_event
+        WHERE UCID = ? AND eventID = ? 
+         """;
+        jdbcTemplate.update(sql, user.ucid(), id);
+        //if a booking is deleted and it is in the calendar, delete it from calendar
+        //if it is in the calendar, otherwise delete will delete nothing
+        sql = """ 
+        DELETE FROM attendee_calendar_can_keep_event
+        WHERE UCID = ? AND fileName = ? AND eventID = ?
+        """;
+        jdbcTemplate.update(sql, user.ucid(), fileName, id);
+    
+        // raiseAttendeeCount(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/api/events/{eventId}")
+    public synchronized ResponseEntity<?> cancelEvent(@PathVariable("eventId") int eventID, HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        Event event = find(eventID);
+        if (event == null) {
+            return error(404, "Event not found.");
+        }
+
+        String sql = """
+            DELETE
+            FROM event
+            WHERE eventID = ?
+        """;
+        jdbcTemplate.update(sql, eventID);
+        return ResponseEntity.noContent().build();
+    }
+
+
 
     // ---- small helpers ----
 
@@ -462,47 +524,9 @@ public class EventController {
 
         return foundEvent;
     }
-    @DeleteMapping("/api/events/{id}/book")
-    public synchronized ResponseEntity<?> cancelBooking(@PathVariable("id") int id, HttpSession session) {
-        AuthController.User user = currentUser(session);
-        if (user == null) {
-            return error(401, "Please log in first.");
-        }
-        if (!user.roles().contains("attendee")) {
-            return error(409, "Only attendee accounts can unbook events.");
-        }
-        Event event = find(id);
-        if (event == null) {
-            return error(404, "Event not found.");
-        }
-        boolean booked = hasBooked(user.ucid(), id);
-        // Set<Integer> mine = bookings.computeIfAbsent(user.ucid(), k -> new HashSet<>());
-        // if (mine.contains(id)) {
-        //     return error(409, "You already booked this event.");
-        // }
-        if (!booked) {
-            return error(409, "You have not booked this event.");
-        }
-        // mine.add(id);
-
-        String sql = """
-        DELETE FROM attendee_can_book_event
-        WHERE UCID = ? AND eventID = ? 
-         """;
-        jdbcTemplate.update(sql, user.ucid(), id);
-        //if a booking is deleted and it is in the calendar, delete it from calendar
-        //if it is in the calendar, otherwise delete will delete nothing
-        sql = """ 
-        DELETE FROM attendee_calendar_can_keep_event
-        WHERE UCID = ? AND fileName = ? AND eventID = ?
-        """;
-        jdbcTemplate.update(sql, user.ucid(), fileName, id);
-    
-        // raiseAttendeeCount(id);
-        return ResponseEntity.noContent().build();
-    }
 
     private ResponseEntity<?> error(int status, String message) {
         return ResponseEntity.status(status).body(Map.of("message", message));
     }
+
 }
