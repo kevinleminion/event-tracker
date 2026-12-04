@@ -154,8 +154,7 @@ public class EventController {
     }
 
     @PostMapping("/api/events")
-    public synchronized ResponseEntity<?> create(@RequestBody CreateRequest body,
-                                                 HttpSession session) {
+    public synchronized ResponseEntity<?> create(@RequestBody CreateRequest body, HttpSession session) {
         AuthController.User user = currentUser(session);
         if (user == null) {
             return error(401, "Please log in first.");
