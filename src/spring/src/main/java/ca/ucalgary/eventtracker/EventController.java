@@ -199,9 +199,9 @@ public class EventController {
             body.venueName(), organizer.ucid(), organizer.organization(), organizer.isOfficial(),
             List.copyOf(body.dates()), List.copyOf(tags), body.fee(), restriction, capacity, 0);
         // events.add(created);
-        
-        String sqlOCCKE = "INSERT INTO organizer_calendar_can_keep_event ( UCID, eventID, fileName ) VALUES (?, ?, ?)";
-        jdbcTemplate.update(sqlOCCKE, organizer.ucid(), newId, fileName );
+       
+            String sqlOCCKE = "INSERT INTO organizer_calendar_can_keep_event ( UCID, eventID, fileName ) VALUES (?, ?, ?)";
+            jdbcTemplate.update(sqlOCCKE, organizer.ucid(), newId, fileName );
 
 
         return ResponseEntity.ok(created);
@@ -302,10 +302,10 @@ public class EventController {
             return error(409, "Book this event before adding it to your calendar.");
         }
         // calendars.computeIfAbsent(user.ucid(), k -> new HashSet<>()).add(body.eventId());
-
-        String sql = "INSERT INTO attendee_calendar_can_keep_event (UCID, fileName, eventID) VALUES (?, ?, ?)";
-        jdbcTemplate.update(sql, user.ucid(),fileName, body.eventId());
-
+        
+            String sql = "INSERT INTO attendee_calendar_can_keep_event (UCID, fileName, eventID) VALUES (?, ?, ?)";
+            jdbcTemplate.update(sql, user.ucid(),fileName, body.eventId());
+      
         return ResponseEntity.noContent().build();
     }
 
@@ -335,6 +335,62 @@ public class EventController {
     //     return count != null && count > 0;
     // }
 
+    private boolean getIsMember(String UCID, String orgName){
+        String sql = """
+            SELECT COUNT(*)
+            FROM member_of_organization
+            WHERE UCID = ? AND organizationName = ?
+        """;
+        Integer count = jdbcTemplate.queryForObject(sql, Integer.class, UCID, orgName);
+        return count != null && count > 0;
+    }
+    /*
+    public synchronized ResponseEntity<?> removeFromOrganization(@RequestBody AddRequest body, //TODO FIX THIS TYPE
+                                                        HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        
+        boolean isMember = getIsMember(user.ucid(), body.organizationName());
+        // boolean booked = bookings.getOrDefault(user.ucid(), Set.of()).contains(body.eventId());
+
+        if (!isMember) {
+            return error(-1, "not a part of this organization."); //TODO: needs error code
+        }
+
+        String sql = """
+            DELETE FROM member_in_organization 
+            WHERE UCID = ? AND organizationName = ?
+            """;
+        int deleted = jdbcTemplate.update(sql, user.ucid(), body.organizationName());
+
+        if(deleted == 0){
+            return error(-1, "Failed to delete(?).");
+        }
+        return ResponseEntity.noContent().build();
+    } 
+    
+    public synchronized ResponseEntity<?> addToOrganization(@RequestBody AddRequest body, //TODO fix this type
+                                                        HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        
+        boolean isMember = getIsMember(user.ucid(), body.organizationName());
+        // boolean booked = bookings.getOrDefault(user.ucid(), Set.of()).contains(body.eventId());
+
+        if (isMember) {
+            return error(-1, "Already part of this organization."); //TODO: needs error code
+        }
+
+        String sql = "INSERT INTO member_in_organization (UCID, organizationName) VALUES (?, ?)";
+        jdbcTemplate.update(sql, user.ucid(), body.organizationName());
+
+        return ResponseEntity.noContent().build();
+    } 
+*/
     private Event find(int eventId) {
         String sqlOrganizer = """
             SELECT *

@@ -5,10 +5,22 @@ INSERT INTO attendee (UCID, firstName, lastName, accountPassword) VALUES
 INSERT INTO attendee (UCID, firstName, lastName, accountPassword) VALUES
 ('30000002', 'Gabe', 'Doe', 'pass');
 
+INSERT INTO attendee_calendar(UCID, fileName) VALUES 
+('31000001', 'eventTracker1');
+INSERT INTO attendee_calendar(UCID, fileName) VALUES 
+('30000001', 'eventTracker1');
+INSERT INTO attendee_calendar(UCID, fileName) VALUES 
+('30000002', 'eventTracker1');
+
 INSERT INTO organizer (UCID, firstName, lastName, accountPassword, organizationName, isOfficial) VALUES
 ('30000002', 'Gabe', 'Doe', 'pass', 'Students'' Union', 1);
 INSERT INTO organizer (UCID, firstName, lastName, accountPassword, organizationName, isOfficial) VALUES
 ('30000001', 'Alex', 'Chen', 'pass', 'Computer Science Club', 0);
+
+INSERT INTO organizer_calendar(UCID, fileName) VALUES 
+('30000002', 'eventTracker1');
+INSERT INTO organizer_calendar(UCID, fileName) VALUES 
+('30000001', 'eventTracker1');
 
 INSERT INTO venue VALUES
 ('ICT 102', '2500 University Dr NW', 60);
