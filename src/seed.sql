@@ -1,12 +1,12 @@
 INSERT INTO attendee (UCID, firstName, lastName, accountPassword) VALUES
-('31000001', 'Sam', 'Lee', 'pass');
+('30000010', 'Sam', 'Lee', 'pass');
 INSERT INTO attendee (UCID, firstName, lastName, accountPassword) VALUES
 ('30000001', 'Alex', 'Chen', 'pass');
 INSERT INTO attendee (UCID, firstName, lastName, accountPassword) VALUES
 ('30000002', 'Gabe', 'Doe', 'pass');
 
 INSERT INTO attendee_calendar(UCID, fileName) VALUES 
-('31000001', 'eventTracker1');
+('30000010', 'eventTracker1');
 INSERT INTO attendee_calendar(UCID, fileName) VALUES 
 ('30000001', 'eventTracker1');
 INSERT INTO attendee_calendar(UCID, fileName) VALUES 

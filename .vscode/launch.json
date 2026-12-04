@@ -1,0 +1,14 @@
+{
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Spring Boot-EventtrackerApplication<eventtracker>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "ca.ucalgary.eventtracker.EventtrackerApplication",
+            "projectName": "eventtracker",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env"
+        }
+    ]
+}
