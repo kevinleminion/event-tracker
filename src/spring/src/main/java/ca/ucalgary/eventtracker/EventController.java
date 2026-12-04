@@ -3,6 +3,7 @@ package ca.ucalgary.eventtracker;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -176,13 +177,18 @@ public class EventController {
 
         if (body.dates() == null || body.dates().isEmpty()) {
             return error(400, "Add at least one date.");
-        }
+        } 
 
         List<String> tags = body.tags() == null ? List.of() : body.tags();
         String restriction = (body.restriction() == null || body.restriction().isBlank())
             ? null : body.restriction();
 
         List<EventDate> dates = body.dates();
+        //check if any date for a specific eventID is identical (not allowed)
+        HashSet<EventDate> uniqueDates = new HashSet<>();
+        if(dates.stream().anyMatch(d -> !uniqueDates.add(d))){
+            return error(400, "Do not have identical dates.");
+        }
 
         String sqlMaxEventId = "SELECT MAX(TO_NUMBER(EventId)) FROM event";
         int newId = jdbcTemplate.queryForObject(sqlMaxEventId, Integer.class) + 1;
