@@ -54,6 +54,10 @@ public class VenueController {
             return error(400, "Venue already exists.");
         }
 
+        if (body.venueName().length() > 255) {
+            return error(400, "Venue name too long (Max length 255 characters)");
+        }
+
         String sql = "INSERT INTO venue VALUES (?, ?, ?)";
         jdbcTemplate.update(sql, body.venueName(), body.address(), body.capacity());
         return ResponseEntity.noContent().build();

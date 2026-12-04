@@ -49,6 +49,10 @@ public record CreateRequest( String tag, LocalDateTime createdAt) {}
             return error(400, "Keyword already exists.");
         }
 
+        if (body.tag().length() > 255) {
+            return error(400, "keyword too long (Max length 255 characters)");
+        }
+
         String sql = "INSERT INTO keyword VALUES (?, ?)";
         jdbcTemplate.update(sql, body.tag(), LocalDateTime.now());
         return ResponseEntity.noContent().build();

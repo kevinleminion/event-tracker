@@ -167,6 +167,12 @@ public class EventController {
         if (body.eventName() == null || body.eventName().isBlank()) {
             return error(400, "Please enter an event name.");
         }
+        if (body.eventName().length() > 255) {
+            return error(400, "Event name too long (Max length 255 characters)");
+        }
+        if (body.eventDescription().length() > 255) {
+            return error(400, "Description too long (Max length 255 characters)");
+        }
 
         if (body.venueName() == null) {
             return error(400, "Please choose a venue.");
