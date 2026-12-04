@@ -10,13 +10,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import ca.ucalgary.eventtracker.EventController.CreateRequest;
 import jakarta.servlet.http.HttpSession;
 
 // effectively the same as keyword controller
 @RestController
 public class VenueController {
-
+    public record CreateRequest( String venueName, String address, int capacity) {}
     private final JdbcTemplate jdbcTemplate;
 
     public VenueController(JdbcTemplate jdbcTemplate) {
@@ -38,8 +37,8 @@ public class VenueController {
     @PostMapping("/api/venues")
     public synchronized ResponseEntity<?> addVenue(@RequestBody CreateRequest body, HttpSession session) {
         AuthController.User user = currentUser(session);
-        // String sql = "INSERT INTO venue VALUES (?, ?, ?)";
-        // jdbcTemplate.update(sql, body.venueName, body.address, body.capcity);
+         String sql = "INSERT INTO venue VALUES (?, ?, ?)";
+         jdbcTemplate.update(sql, body.venueName(), body.address(), body.capacity());
         return ResponseEntity.noContent().build();
     }
 

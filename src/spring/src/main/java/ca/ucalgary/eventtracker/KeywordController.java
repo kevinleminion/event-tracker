@@ -16,7 +16,8 @@ import jakarta.servlet.http.HttpSession;
 
 @RestController // tells Spring that this class answers web requests
 public class KeywordController {
-    
+public record CreateRequest( String tag, LocalDateTime createdAt) {}
+
     private final JdbcTemplate jdbcTemplate;
 
     public KeywordController(JdbcTemplate jdbcTemplate) {
@@ -32,8 +33,8 @@ public class KeywordController {
     @PostMapping("/api/keywords")
     public synchronized ResponseEntity<?> addKeyword(@RequestBody CreateRequest body, HttpSession session) {
         AuthController.User user = currentUser(session);
-        // String sql = "INSERT INTO keyword VALUES (?, ?)";
-        // jdbcTemplate.update(sql, body.tag, LocalDateTime.now());
+         String sql = "INSERT INTO keyword VALUES (?, ?)";
+         jdbcTemplate.update(sql, body.tag(), LocalDateTime.now());
         return ResponseEntity.noContent().build();
     }
 
