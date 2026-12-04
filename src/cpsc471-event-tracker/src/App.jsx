@@ -285,7 +285,11 @@ export default function App() {
 
       {modal?.type === 'calendar' && (
         <Modal title="My calendar" onClose={closeModal}>
-          <CalendarView events={calendarEvents} onOpen={openEvent} />
+          <CalendarView 
+          events={calendarEvents}
+          organizing={organizingEvents}
+          isOrganizer={isOrganizer}
+          onOpen={openEvent} />
         </Modal>
       )}
 

@@ -103,6 +103,9 @@ public class AuthController {
                     + "firstName, lastName) VALUES (?, ?, ?, ?, ?, ?)",
                 body.ucid(), body.email(), body.phone(), body.password(),
                 body.firstName(), body.lastName());
+            //all attendees have the default calendar
+            jdbc.update("INSERT INTO attendee_calendar (UCID, fileName) VALUES (?, ?)",
+                body.ucid(), "eventTracker1");
 
             // Organizers get a second row. New organizers are never "official" (isOfficial = 0).
             if (body.isOrganizer()) {
@@ -111,6 +114,8 @@ public class AuthController {
                         + "VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
                     body.ucid(), body.email(), body.phone(), body.password(),
                     body.organization().trim(), body.firstName(), body.lastName());
+                jdbc.update("INSERT INTO organizer_calendar (UCID, fileName) VALUES (?, ?)",
+                    body.ucid(), "eventTracker1");
             }
             // insertion is based on previously written insertion statements
         } catch (DuplicateKeyException e) {
@@ -145,7 +150,32 @@ public class AuthController {
         session.invalidate();
         return ResponseEntity.noContent().build();
     }
-
+    /*
+    @PostMapping("/api/auth/become-organizer")
+    public ResponseEntity<?> becomeOrganizer(@RequestBody RegisterRequest body, HttpSession session) {
+        if ((body.organization() == null || body.organization().isBlank())) {
+            return ResponseEntity.status(400)
+                .body(Map.of("message", "Please enter your organization."));
+        }
+        try{
+         if (body.isOrganizer()) {
+                jdbc.update("INSERT INTO organizer (UCID, email, phoneNumber, accountPassword, "
+                        + "organizationName, isOfficial, firstName, lastName) "
+                        + "VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+                    body.ucid(), body.email(), body.phone(), body.password(),
+                    body.organization().trim(), body.firstName(), body.lastName());
+            }
+            // insertion is based on previously written insertion statements
+        } catch (DuplicateKeyException e) {
+            return ResponseEntity.status(409)
+                .body(Map.of("message", "That UCID already has an account."));
+        } catch (DataAccessException e) { // error handling
+            return ResponseEntity.status(409)
+                .body(Map.of("message", "Could not create the account."));
+        }
+    }
+        
+   */
     // The filter dropdown uses this. It's every account that has an organization.
     // @GetMapping("/api/organizers")
     // public List<Organizer> organizers() {

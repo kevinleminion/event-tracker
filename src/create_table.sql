@@ -145,7 +145,7 @@ CREATE TABLE attendee_calendar_can_keep_event (
     fileName VARCHAR2(255) NOT NULL,
     PRIMARY KEY (UCID, fileName, eventID),
     FOREIGN KEY (UCID) REFERENCES attendee (UCID),
-    FOREIGN KEY (fileName) REFERENCES attendee_calendar (fileName),
+    FOREIGN KEY (UCID, fileName) REFERENCES attendee_calendar (UCID, fileName),
     FOREIGN KEY (eventID) REFERENCES event (eventID)
         ON DELETE CASCADE
 );
@@ -156,7 +156,7 @@ CREATE TABLE organizer_calendar_can_keep_event (
     fileName VARCHAR2(255) NOT NULL,
     PRIMARY KEY (UCID, fileName, eventID),
     FOREIGN KEY (UCID) REFERENCES organizer (UCID),
-    FOREIGN KEY (fileName) REFERENCES organizer_calendar (fileName),
+    FOREIGN KEY (UCID, fileName) REFERENCES organizer_calendar (UCID, fileName),
     FOREIGN KEY (eventID) REFERENCES event (eventID)
         ON DELETE CASCADE
 );
