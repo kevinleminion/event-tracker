@@ -1,10 +1,17 @@
 package ca.ucalgary.eventtracker;
 
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+
+import ca.ucalgary.eventtracker.EventController.CreateRequest;
+import jakarta.servlet.http.HttpSession;
 
 // effectively the same as keyword controller
 @RestController
@@ -26,5 +33,17 @@ public class VenueController {
                 rs.getString("address"),
                 rs.getInt("capacity")
         ));
+    }
+
+    @PostMapping("/api/venues")
+    public synchronized ResponseEntity<?> addVenue(@RequestBody CreateRequest body, HttpSession session) {
+        AuthController.User user = currentUser(session);
+        // String sql = "INSERT INTO venue VALUES (?, ?, ?)";
+        // jdbcTemplate.update(sql, body.venueName, body.address, body.capcity);
+        return ResponseEntity.noContent().build();
+    }
+
+    private AuthController.User currentUser(HttpSession session) {
+        return (AuthController.User) session.getAttribute("user");
     }
 }
