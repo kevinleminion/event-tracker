@@ -12,6 +12,10 @@ export default function FilterPanel({ filters, setFilters, venues, organizers, k
         ? filters.keywords.filter((k) => k !== tag)
         : [...filters.keywords, tag],
     );
+    //used to remove duplicates in organizer filtering 
+const uniqueOrganizations = [
+  ...new Map(organizers.map((o) => [o.organization, o])).values()
+];
 
   return (
     <section className="filters" aria-label="Filter events">
@@ -32,8 +36,8 @@ export default function FilterPanel({ filters, setFilters, venues, organizers, k
         Organizer
         <select value={filters.organizer} onChange={(e) => update('organizer', e.target.value)}>
           <option value="">All organizers</option>
-          {organizers.map((o) => (
-            <option key={o.ucid} value={o.ucid}>
+          {uniqueOrganizations.map((o) => (
+            <option key={o.organization} value={o.organization}>
               {o.organization}
             </option>
           ))}
