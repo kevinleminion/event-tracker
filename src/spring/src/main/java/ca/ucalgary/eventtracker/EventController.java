@@ -345,7 +345,7 @@ public class EventController {
         if (user == null) {
             return error(401, "Please log in first.");
         }
-        if (!user.isOrganizer()){
+        if (!user.roles().contains("organizer")){
             return error(401, "Please become a organizer first.");
         }
         updateOrganizerICS(user.ucid(), fileName);
@@ -354,12 +354,13 @@ public class EventController {
             FROM organizer_calendar
             WHERE UCID = ? AND fileName = ?
         """;
+        String fileData;
         try {
-            String fileData = jdbcTemplate.queryForObject(sql, String.class, user.ucid(), fileName);
+            fileData = jdbcTemplate.queryForObject(sql, String.class, user.ucid(), fileName);
             if (fileData == null) 
                 return error(404, "Calendar data not found.");
             
-        }  catch (DataAccessException e) { // error handling
+        }  catch (Exception e) { // error handling
             return ResponseEntity.status(404)
                 .body(Map.of("message", "Could not get the fileData for .ics"));
         }
@@ -384,12 +385,13 @@ public class EventController {
             FROM attendee_calendar
             WHERE UCID = ? AND fileName = ?
         """;
+        String fileData;
         try {
-            String fileData = jdbcTemplate.queryForObject(sql, String.class, user.ucid(), fileName);
+            fileData = jdbcTemplate.queryForObject(sql, String.class, user.ucid(), fileName);
             if (fileData == null) 
                 return error(404, "Calendar data not found.");
             
-        }  catch (DataAccessException e) { // error handling
+        }  catch (Exception e) { // error handling
             return ResponseEntity.status(404)
                 .body(Map.of("message", "Could not get the fileData for .ics"));
         }
@@ -403,7 +405,7 @@ public class EventController {
     }
 
     //PRECONDITION UCID exists, and fileName is a/the calendar associated with it 
-    private String updateAttendeeICS(String UCID, String fileName){
+    private void updateAttendeeICS(String UCID, String fileName){
           String sql = """
           SELECT accke.eventID,
                  TO_CHAR(d.calendarDate, 'YYYYMMDD') AS eventDate,
@@ -417,7 +419,7 @@ public class EventController {
         WHERE accke.UCID = ? AND accke.fileName = ?
         ORDER BY d.calendarDate, d.startTime
         """;
-        List<String> eventLines = jdbcTemplate.query( selectSql,
+        List<String> eventLines = jdbcTemplate.query( sql,
             (rs, rowNum) -> {
                 String eventId = rs.getString("eventID");
                 String date = rs.getString("eventDate");
@@ -468,7 +470,7 @@ public class EventController {
         WHERE occke.UCID = ? AND occke.fileName = ?
         ORDER BY d.calendarDate, d.startTime
         """;
-        List<String> eventLines = jdbcTemplate.query( selectSql,
+        List<String> eventLines = jdbcTemplate.query( sql,
             (rs, rowNum) -> {
                 String eventId = rs.getString("eventID");
                 String date = rs.getString("eventDate");
