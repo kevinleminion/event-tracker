@@ -339,6 +339,181 @@ public class EventController {
         
         return ResponseEntity.noContent().build();
     }
+   @GetMapping("/api/download-organizer-calendar")
+    public synchronized ResponseEntity<?> createOrganizerCalendarICS(HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        if (!user.isOrganizer()){
+            return error(401, "Please become a organizer first.");
+        }
+        updateOrganizerICS(user.ucid(), fileName);
+        String sql = """
+            SELECT fileData
+            FROM organizer_calendar
+            WHERE UCID = ? AND fileName = ?
+        """;
+        try {
+            String fileData = jdbcTemplate.queryForObject(sql, String.class, user.ucid(), fileName);
+            if (fileData == null) 
+                return error(404, "Calendar data not found.");
+            
+        }  catch (DataAccessException e) { // error handling
+            return ResponseEntity.status(404)
+                .body(Map.of("message", "Could not get the fileData for .ics"));
+        }
+
+        
+
+        return ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType("text/calendar; charset=UTF-8"))
+            .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"organizer_calendar.ics\""
+            ).body(fileData.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @GetMapping("/api/download-attendee-calendar")
+    public synchronized ResponseEntity<?> createAttendeeCalendarICS(HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        updateAttendeeICS(user.ucid(), fileName);
+        String sql = """
+            SELECT fileData
+            FROM attendee_calendar
+            WHERE UCID = ? AND fileName = ?
+        """;
+        try {
+            String fileData = jdbcTemplate.queryForObject(sql, String.class, user.ucid(), fileName);
+            if (fileData == null) 
+                return error(404, "Calendar data not found.");
+            
+        }  catch (DataAccessException e) { // error handling
+            return ResponseEntity.status(404)
+                .body(Map.of("message", "Could not get the fileData for .ics"));
+        }
+
+        
+
+        return ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType("text/calendar; charset=UTF-8"))
+            .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"attendee_calendar.ics\""
+            ).body(fileData.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    //PRECONDITION UCID exists, and fileName is a/the calendar associated with it 
+    private String updateAttendeeICS(String UCID, String fileName){
+          String sql = """
+          SELECT accke.eventID,
+                 TO_CHAR(d.calendarDate, 'YYYYMMDD') AS eventDate,
+                 TO_CHAR(d.startTime, 'HH24MISS') AS startTime,
+                 TO_CHAR(d.endTime, 'HH24MISS') AS endTime,
+                 e.eventDescription,
+                 e.venueName
+        FROM attendee_calendar_can_keep_event accke
+        JOIN event e USING (eventID)
+        JOIN eventDate d USING (eventID)
+        WHERE accke.UCID = ? AND accke.fileName = ?
+        ORDER BY d.calendarDate, d.startTime
+        """;
+        List<String> eventLines = jdbcTemplate.query( selectSql,
+            (rs, rowNum) -> {
+                String eventId = rs.getString("eventID");
+                String date = rs.getString("eventDate");
+                String start = rs.getString("startTime");
+                String end = rs.getString("endTime");
+
+                return String.join("\r\n",
+                    "BEGIN:VEVENT",
+                    "UID:" + escapeIcs(eventId + "-" + date) + "@example.com",
+                    "DTSTAMP:" + java.time.format.DateTimeFormatter
+                        .ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                        .withZone(java.time.ZoneOffset.UTC)
+                        .format(java.time.Instant.now()),
+                    "DTSTART:" + date + "T" + start,
+                    "DTEND:" + date + "T" + end,
+                    "DESCRIPTION:" + escapeIcs(rs.getString("eventDescription")),
+                    "LOCATION:" + escapeIcs(rs.getString("venueName")),
+                    "END:VEVENT");
+                },UCID, fileName);
+
+        String fileData = "BEGIN:VCALENDAR\r\n"
+            + "VERSION:2.0\r\n"
+            + "PRODID:-//Example App//Events//EN\r\n"
+            + String.join("\r\n", eventLines)
+            + "\r\nEND:VCALENDAR\r\n";
+
+        String updateSql = """
+            UPDATE attendee_calendar
+            SET fileData = ?
+            WHERE UCID = ? AND fileName = ?
+            """;
+        
+        jdbcTemplate.update(updateSql, fileData, UCID, fileName);
+    
+    }
+     //PRECONDITION UCID exists, and fileName is a/the calendar associated with it 
+    private void updateOrganizerICS(String UCID, String fileName){
+          String sql = """
+          SELECT occke.eventID,
+                 TO_CHAR(d.calendarDate, 'YYYYMMDD') AS eventDate,
+                 TO_CHAR(d.startTime, 'HH24MISS') AS startTime,
+                 TO_CHAR(d.endTime, 'HH24MISS') AS endTime,
+                 e.eventDescription,
+                 e.venueName
+        FROM organizer_calendar_can_keep_event occke
+        JOIN event e USING (eventID)
+        JOIN eventDate d USING (eventID)
+        WHERE occke.UCID = ? AND occke.fileName = ?
+        ORDER BY d.calendarDate, d.startTime
+        """;
+        List<String> eventLines = jdbcTemplate.query( selectSql,
+            (rs, rowNum) -> {
+                String eventId = rs.getString("eventID");
+                String date = rs.getString("eventDate");
+                String start = rs.getString("startTime");
+                String end = rs.getString("endTime");
+
+                return String.join("\r\n",
+                    "BEGIN:VEVENT",
+                    "UID:" + escapeIcs(eventId + "-" + date) + "@example.com",
+                    "DTSTAMP:" + java.time.format.DateTimeFormatter
+                        .ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                        .withZone(java.time.ZoneOffset.UTC)
+                        .format(java.time.Instant.now()),
+                    "DTSTART:" + date + "T" + start,
+                    "DTEND:" + date + "T" + end,
+                    "DESCRIPTION:" + escapeIcs(rs.getString("eventDescription")),
+                    "LOCATION:" + escapeIcs(rs.getString("venueName")),
+                    "END:VEVENT");
+                },UCID, fileName);
+
+        String fileData = "BEGIN:VCALENDAR\r\n"
+            + "VERSION:2.0\r\n"
+            + "PRODID:-//Example App//Events//EN\r\n"
+            + String.join("\r\n", eventLines)
+            + "\r\nEND:VCALENDAR\r\n";
+
+        String updateSql = """
+            UPDATE organizer_calendar
+            SET fileData = ?
+            WHERE UCID = ? AND fileName = ?
+            """;
+        
+        jdbcTemplate.update(updateSql, fileData, UCID, fileName);
+    
+    }
+    
+    private String escapeIcs(String value) {
+        if (value == null) return "";
+        return value.replace("\\", "\\\\")
+                    .replace("\r\n", "\\n")
+                    .replace("\n", "\\n")
+                    .replace("\r", "\\n")
+                    .replace(",", "\\,")
+                    .replace(";", "\\;");
+    }
 
     @DeleteMapping("/api/events/{id}/book")
     public synchronized ResponseEntity<?> cancelBooking(@PathVariable("id") int id, HttpSession session) {
