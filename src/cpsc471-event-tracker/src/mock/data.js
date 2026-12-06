@@ -226,3 +226,14 @@ export const events = [
 
 // All keywords (tags). Starts as the tags already in use; organizers can add more.
 export const keywords = [...new Set(events.flatMap((e) => e.tags))].sort();
+
+// Organizations people can join (the Organization table in Oracle).
+// Starts with the organizers' organizations plus a few more to choose from.
+export const organizations = [
+  ...new Set([
+    ...organizers.map((o) => o.organization),
+    'Entrepreneurship Club',
+    'Outdoors Club',
+    'Photography Club',
+  ]),
+].sort();

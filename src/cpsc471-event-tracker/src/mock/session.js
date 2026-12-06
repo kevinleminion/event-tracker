@@ -6,4 +6,5 @@ export const session = {
   user: null, // { ucid, name, roles }
   bookings: {}, // ucid -> [eventId, ...]
   calendars: {}, // ucid -> [eventId, ...]
+  memberships: {}, // ucid -> [organization name, ...]
 };

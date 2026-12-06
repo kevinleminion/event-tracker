@@ -4,6 +4,7 @@ export default function NavBar({
   onLogin,
   onRegister,
   onCalendar,
+  onOrganizations,
   onCreate,
   onBecomeOrganizer,
   onLogout,
@@ -16,6 +17,7 @@ export default function NavBar({
           <>
             <span>Hi, {user.name}</span>
             <button onClick={onCalendar}>My Calendar</button>
+            <button onClick={onOrganizations}>Organizations</button>
             {isOrganizer ? (
               <button onClick={onCreate}>Create Event</button>
             ) : (

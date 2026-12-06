@@ -12,6 +12,12 @@ import {
 import { login, register, logout, getCurrentUser, becomeOrganizer } from './api/auth.js';
 import { getMyBookings, bookEvent, cancelBooking } from './api/bookings.js';
 import { getMyCalendar, addToCalendar, removeFromCalendar } from './api/calendar.js';
+import {
+  getOrganizations,
+  getMyOrganizations,
+  joinOrganization,
+  leaveOrganization,
+} from './api/organizations.js';
 import NavBar from './Components/Navbar.jsx';
 import FilterPanel from './Components/FilterPanel.jsx';
 import EventList from './Components/EventList.jsx';
@@ -20,6 +26,7 @@ import LoginForm from './Components/LoginForm.jsx';
 import RegisterForm from './Components/RegisterForm.jsx';
 import EventDetails from './Components/EventDetails.jsx';
 import CalendarView from './Components/CalendarView.jsx';
+import OrganizationsView from './Components/OrganizationsView.jsx';
 import CreateEventForm from './Components/CreateEventForm.jsx';
 import BecomeOrganizerForm from './Components/BecomeOrganizerForm.jsx';
 
@@ -29,30 +36,38 @@ export default function App() {
   const [venues, setVenues] = useState([]);
   const [organizers, setOrganizers] = useState([]);
   const [keywords, setKeywords] = useState([]);
+  const [organizations, setOrganizations] = useState([]); // every organization that can be joined
 
   // ---- UI state ----
   const [user, setUser] = useState(null); // null = logged out, else { ucid, name, roles }
   const [filters, setFilters] = useState({ venue: '', organizer: '', date: '', keywords: [] });
   // Which popup is open? null, or
-  // { type: 'login' | 'register' | 'event' | 'calendar' | 'create' | 'organizer', eventId? }
+  // { type: 'login' | 'register' | 'event' | 'calendar' | 'create' | 'organizer' | 'organizations', eventId? }
   const [modal, setModal] = useState(null);
   const [pendingEventId, setPendingEventId] = useState(null); // event the user tried to book while logged out
   const [message, setMessage] = useState(''); // feedback shown inside the event popup
   const [loadError, setLoadError] = useState('');
   const [bookedIds, setBookedIds] = useState([]);
   const [calendarIds, setCalendarIds] = useState([]);
+  const [myOrganizations, setMyOrganizations] = useState([]); // names this user has joined
 
   const refreshEvents = () => getEvents().then(setEvents);
 
   // Load the logged-in user's bookings and calendar. Never throws; on failure they stay empty.
   async function loadUserData() {
     try {
-      const [bookings, calendar] = await Promise.all([getMyBookings(), getMyCalendar()]);
+      const [bookings, calendar, joined] = await Promise.all([
+        getMyBookings(),
+        getMyCalendar(),
+        getMyOrganizations(),
+      ]);
       setBookedIds(bookings);
       setCalendarIds(calendar);
+      setMyOrganizations(joined);
     } catch {
       setBookedIds([]);
       setCalendarIds([]);
+      setMyOrganizations([]);
     }
   }
 
@@ -95,7 +110,7 @@ export default function App() {
 
   const selectedEvent =
     modal?.type === 'event' ? events.find((e) => e.eventId === modal.eventId) : null;
-    // Organizer calendar: the events this user created (the server adds them automatically).
+  // Organizer calendar: the events this user created (the server adds them automatically).
   const organizingEvents = user ? events.filter((e) => e.organizerUcid === user.ucid) : [];
   // Attendee calendar: kept events, minus the ones already listed as organizing (no duplicates).
   const calendarEvents = events.filter(
@@ -138,6 +153,7 @@ export default function App() {
     setUser(null);
     setBookedIds([]);
     setCalendarIds([]);
+    setMyOrganizations([]);
     closeModal();
   }
 
@@ -218,6 +234,26 @@ export default function App() {
   }
 
   // The server returns the updated user, now with the "organizer" role.
+  // Joining and leaving throw on failure; the Organizations popup shows the message.
+  async function handleJoinOrganization(name) {
+    await joinOrganization(name);
+    setMyOrganizations(await getMyOrganizations());
+  }
+
+  async function handleLeaveOrganization(name) {
+    await leaveOrganization(name);
+    setMyOrganizations(await getMyOrganizations());
+  }
+
+  // Open the popup right away, then refresh the list so organizations created
+  // since the page loaded are included.
+  function openOrganizations() {
+    setModal({ type: 'organizations' });
+    getOrganizations()
+      .then(setOrganizations)
+      .catch(() => {}); // on failure, keep showing the list we already have
+  }
+
   async function handleBecomeOrganizer(organization) {
     const updated = await becomeOrganizer(organization);
     setOrganizers(await getOrganizers()); // they now show up in the Organizer filter
@@ -233,6 +269,7 @@ export default function App() {
         onLogin={() => setModal({ type: 'login' })}
         onRegister={() => setModal({ type: 'register' })}
         onCalendar={() => setModal({ type: 'calendar' })}
+        onOrganizations={openOrganizations}
         onCreate={() => setModal({ type: 'create' })}
         onBecomeOrganizer={() => setModal({ type: 'organizer' })}
         onLogout={handleLogout}
@@ -283,13 +320,25 @@ export default function App() {
         </Modal>
       )}
 
+      {modal?.type === 'organizations' && user && (
+        <Modal title="Organizations" onClose={closeModal}>
+          <OrganizationsView
+            organizations={organizations}
+            memberOf={myOrganizations}
+            onJoin={handleJoinOrganization}
+            onLeave={handleLeaveOrganization}
+          />
+        </Modal>
+      )}
+
       {modal?.type === 'calendar' && (
         <Modal title="My calendar" onClose={closeModal}>
-          <CalendarView 
-          events={calendarEvents}
-          organizing={organizingEvents}
-          isOrganizer={isOrganizer}
-          onOpen={openEvent} />
+          <CalendarView
+            events={calendarEvents}
+            organizing={organizingEvents}
+            isOrganizer={isOrganizer}
+            onOpen={openEvent}
+          />
         </Modal>
       )}
 

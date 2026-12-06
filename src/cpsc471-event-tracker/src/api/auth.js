@@ -2,7 +2,7 @@
 // Mock accounts: 30000010 (attendee), 30000001 (attendee + organizer),
 // 30000002 (organizer). Password for all: pass
 
-import { users, organizers } from '../mock/data.js';
+import { users, organizers, organizations } from '../mock/data.js';
 import { session } from '../mock/session.js';
 import { USE_MOCK, request, delay } from './http.js';
 
@@ -28,6 +28,14 @@ export const becomeOrganizer = (organization) =>
     : request('/api/auth/become-organizer', { method: 'POST', body: { organization } });
 
 // ---- mock implementation ----
+// A brand-new organization becomes something other people can join.
+function ensureOrganization(name) {
+  if (!organizations.includes(name)) {
+    organizations.push(name);
+    organizations.sort();
+  }
+}
+
 // Never hand the password back to the UI.
 const withoutPassword = ({ password, ...rest }) => rest;
 
@@ -53,7 +61,9 @@ async function mockRegister(details) {
   };
   users.push(created);
   if (details.isOrganizer) {
-    organizers.push({ ucid: created.ucid, organization: details.organization, isOfficial: false });
+    const organization = details.organization.trim();
+    organizers.push({ ucid: created.ucid, organization, isOfficial: false });
+    ensureOrganization(organization);
   }
   session.user = withoutPassword(created);
   return delay({ ...session.user });
@@ -71,6 +81,7 @@ async function mockBecomeOrganizer(organization) {
   if (!organization?.trim()) throw new Error('Please enter your organization.');
 
   organizers.push({ ucid: user.ucid, organization: organization.trim(), isOfficial: false });
+  ensureOrganization(organization.trim());
   const stored = users.find((u) => u.ucid === user.ucid);
   if (stored) stored.roles = [...stored.roles, 'organizer'];
   session.user = { ...user, roles: [...user.roles, 'organizer'] };

@@ -324,10 +324,6 @@ dialog::backdrop {
   padding: 1rem 1.25rem 1.25rem;
 }
 
-.modal-body h3 {
-  margin: 0;
-}
-
 .modal-body p {
   margin: 0;
 }
@@ -338,7 +334,6 @@ form {
   gap: 0.75rem;
 }
 
-
 /* On phones, modals fill the screen. */
 @media (max-width: 600px) {
   dialog {
@@ -347,4 +342,21 @@ form {
     max-height: 100vh;
     border-radius: 0;
   }
+}
+
+/* Section titles inside popups (e.g. the two calendars). */
+.modal-body h3 {
+  margin: 0;
+}
+
+/* One organization in the Organizations popup: name on the left, Join/Leave on the right. */
+.member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
 }
