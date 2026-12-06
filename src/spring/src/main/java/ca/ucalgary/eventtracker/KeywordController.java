@@ -55,6 +55,12 @@ public record CreateRequest( String tag, LocalDateTime createdAt) {}
 
         String sql = "INSERT INTO keyword VALUES (?, ?)";
         jdbcTemplate.update(sql, body.tag(), LocalDateTime.now());
+        
+        // String sqlFee = "INSERT INTO attendance_fee VALUES (?, ?)";
+        // jdbcTemplate.update(sqlFee, body.tag(), body.payment());
+        // String sqlRes = "INSERT INTO attendee_restriction (?, ?)";
+        // jdbcTemplate.update(sqlFee, body.tag(), body.attendeeRestriction());
+
         return ResponseEntity.noContent().build();
     }
 
