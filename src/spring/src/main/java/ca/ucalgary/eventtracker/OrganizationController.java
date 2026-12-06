@@ -1,5 +1,6 @@
 package ca.ucalgary.eventtracker;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
@@ -19,24 +20,50 @@ public class OrganizationController {
     }
 
     @GetMapping("/api/organizations/mine")
-    public ResponseEntity<?> myOrganizations() {
+    public List<String> myOrganizations(HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return List.of();
+        }
+
         String sql = """
+        SELECT organizationName
+        FROM member_in_organization
+        WHERE UCID = ?
         """;
-        return ResponseEntity.noContent().build();
+        return jdbcTemplate.queryForList(sql, String.class, user.ucid());
     }
 
     @PostMapping("/api/organizations/join")
     public ResponseEntity<?> joinOrganization(@RequestBody String OrganizationName, HttpSession session) {
-        String sql = """
-        """;
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+
+        String sql = "INSERT INTO member_in_organization VALUES (?, ?)";
+        jdbcTemplate.update(sql, user.ucid());
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/api/organizations/leave")
     public ResponseEntity<?> leaveOrganization(@RequestBody String OrganizationName, HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+
         String sql = """
+        DELETE FROM member_in_organization
+        WHERE UCID = ? AND organizationName = ?
         """;
+        jdbcTemplate.update(sql, user.ucid());
         return ResponseEntity.noContent().build();
+    }
+
+
+    private AuthController.User currentUser(HttpSession session) {
+        return (AuthController.User) session.getAttribute("user");
     }
 
     private ResponseEntity<?> error(int status, String message) {
