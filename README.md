@@ -24,7 +24,7 @@ THEN install the Oracle SQL Developer for VSCode Extension by Oracle Corporation
 Go to the newly added database section on the sidebar, and click add database:
 Select Oracle, then fill out the details with username as eventTracker_user and password as the password you chose(if you did not change anything from these instructions it is custom_Pass)
 
-You can use 'lsnrcl status' to check which ip you oracle listener is on.
+You can use 'lsnrctl status' to check which ip you oracle listener is on.
 (Common solutions to errors: run startup; through sqlplus, run lsnrctl start if the listener is off)
 
 Repeat the steps with the SQL developer sidebar section about database connections.

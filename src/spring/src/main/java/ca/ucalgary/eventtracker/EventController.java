@@ -1,13 +1,15 @@
 package ca.ucalgary.eventtracker;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,7 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import ca.ucalgary.eventtracker.EventController.EventDate;
 import jakarta.servlet.http.HttpSession;
 
 @RestController
@@ -57,20 +58,11 @@ public class EventController {
     // What the front end sends to add something to the calendar.
     public record AddRequest(int eventId) {}
 
-    // ucid -> event ids that person has booked / added to their calendar
-    // private final Map<String, Set<Integer>> bookings = new HashMap<>(); //**************************************************** */
-    // private final Map<String, Set<Integer>> calendars = new HashMap<>();
-
-    // Temporary copy of the venue capacities. Oracle's venue table replaces this later.
-    private static final Map<String, Integer> VENUE_CAPACITY = Map.of(
-        "ICT 102", 60, "MacHall Ballroom", 400, "Science A 101", 150);
-
     // All handlers below are "synchronized": one request at a time, so two people
     // can't take the last seat together. Oracle's procedures will do this job later.
 
     @GetMapping("/api/events")
     public synchronized List<Event> events() {
-        // joining all the tables like this is probably bad practice, but it works
         String sql = """
             SELECT 
                 event.eventID, 
@@ -80,76 +72,90 @@ public class EventController {
                 org.UCID,
                 org.organizationName,
                 org.isOfficial,
-                TO_CHAR(evdate.calendarDate, 'YYYY-MM-DD') as calendarDate,
-                TO_CHAR(evdate.startTime, 'HH24:MI') as startTime,
-                TO_CHAR(evdate.endTime, 'HH24:MI') as endTime,
-                evtag.tag,
-                atdres.attendeeRestriction,
-                atdfee.payment,
                 venue.capacity
             FROM
                 event
                 JOIN organizer_organizes_event ooe      ON event.eventID = ooe.eventID
                 JOIN organizer org                      ON ooe.UCID = org.UCID
-                JOIN event_date evdate                  ON event.eventID = evdate.eventID
-                LEFT JOIN event_is_tagged_with evtag    ON event.eventID = evtag.eventID
-                LEFT JOIN attendee_restriction atdres   ON evtag.tag = atdres.tag
-                LEFT JOIN attendance_fee atdfee         ON evtag.tag = atdfee.tag
                 JOIN venue                              ON event.venueName = venue.venueName
             """;
 
-        return jdbcTemplate.query(sql, rs -> {
-            Map<Integer, Event> eventMap = new LinkedHashMap<>();
-            while (rs.next()) {
-                
-                int eventID = rs.getInt("eventID");
-                if (!eventMap.containsKey(eventID)) { //add to entry if it does not exist
-                    String sqlAttendees = """
-                        SELECT COUNT(*)
-                        FROM attendee_can_book_event
-                        WHERE eventID = ?
-                    """;
-                    Integer attendees = jdbcTemplate.queryForObject(sqlAttendees, Integer.class, eventID);
+        return jdbcTemplate.query(sql, (rs, N) -> {
+            int eventID = rs.getInt("eventID");
 
-                    Event event = new Event (
-                        rs.getInt("eventID"),
-                        rs.getString("eventName"),
-                        rs.getString("eventDescription"),
-                        rs.getString("venueName"),
-                        rs.getString("UCID"),
-                        rs.getString("organizationName"),
-                        rs.getBoolean("isOfficial"),
-                        new ArrayList<>(),
-                        new ArrayList<>(),
-                        rs.getInt("payment"),
-                        rs.getString("attendeeRestriction"),
-                        rs.getInt("capacity"),
-                        attendees
-                    );
-                    eventMap.put(eventID, event);
-                }
+            String sqlAttendees = """
+                SELECT COUNT(*)
+                FROM attendee_can_book_event
+                WHERE eventID = ?
+            """;
+            Integer attendees = jdbcTemplate.queryForObject(sqlAttendees, Integer.class, eventID);
 
+            String sqlDates = """
+                SELECT
+                    TO_CHAR(calendarDate, 'YYYY-MM-DD') as calendarDate,
+                    TO_CHAR(startTime, 'HH24:MI') as startTime,
+                    TO_CHAR(endTime, 'HH24:MI') as endTime
+                FROM event_date
+                WHERE eventId = ?
+            """;
+            List<EventDate> dateInfo = jdbcTemplate.query(sqlDates, (rs1, N1) -> {
                 EventDate date = new EventDate(
-                    rs.getString("calendarDate"),
-                    rs.getString("startTime"),
-                    rs.getString("endTime")
-                );
-                String tag = rs.getString("tag");
+                        rs1.getString("calendarDate"),
+                        rs1.getString("startTime"),
+                        rs1.getString("endTime")
+                    );
+                return date;
+            }, eventID);
 
-                Event event = eventMap.get(eventID);
-                event.dates.add(date);
-                event.tags.add(tag);
-                eventMap.replace(eventID, event);
+            String sqlKeywords = """
+                SELECT evtag.tag, atdres.attendeeRestriction, atdfee.payment
+                FROM event_is_tagged_with evtag
+                    LEFT JOIN attendee_restriction atdres   ON evtag.tag = atdres.tag
+                    LEFT JOIN attendance_fee atdfee         ON evtag.tag = atdfee.tag
+                WHERE eventID = ?
+            """;
+            List<List<String>> tags = jdbcTemplate.query(sqlKeywords, (rs1, N1) -> {
+                return Arrays.asList(
+                    rs1.getString("tag"),
+                    rs1.getString("attendeeRestriction"),
+                    rs1.getString("payment")
+                );
+            }, eventID);
+
+            List<String> keywords = new ArrayList<>();
+            int fee = 0;
+            String restriction = "";
+            for (List<String> tag : tags) {
+                keywords.add(tag.get(0));
+                if (tag.get(1) != null && !tag.get(1).equals("null")) {
+                    restriction = tag.get(1);
+                }
+                if (tag.get(2) != null && !tag.get(2).equals("null")) {
+                    fee = Integer.parseInt(tag.get(2));
+                }
             }
             
-            List<Event> events = new ArrayList<>(eventMap.values());
-            return events;
+            Event event = new Event (
+                rs.getInt("eventID"),
+                rs.getString("eventName"),
+                rs.getString("eventDescription"),
+                rs.getString("venueName"),
+                rs.getString("UCID"),
+                rs.getString("organizationName"),
+                rs.getBoolean("isOfficial"),
+                dateInfo,
+                keywords,
+                fee,
+                restriction,
+                rs.getInt("capacity"),
+                attendees
+            );
+            return event;
         });
     }
 
     @PostMapping("/api/events")
-    public synchronized ResponseEntity<?> create(@RequestBody CreateRequest body,
-                                                 HttpSession session) {
+    public synchronized ResponseEntity<?> create(@RequestBody CreateRequest body, HttpSession session) {
         AuthController.User user = currentUser(session);
         if (user == null) {
             return error(401, "Please log in first.");
@@ -161,19 +167,33 @@ public class EventController {
         if (body.eventName() == null || body.eventName().isBlank()) {
             return error(400, "Please enter an event name.");
         }
-        Integer capacity = VENUE_CAPACITY.get(body.venueName());
-        if (capacity == null) {
+        if (body.eventName().length() > 255) {
+            return error(400, "Event name too long (Max length 255 characters)");
+        }
+        if (body.eventDescription().length() > 255) {
+            return error(400, "Description too long (Max length 255 characters)");
+        }
+
+        if (body.venueName() == null) {
             return error(400, "Please choose a venue.");
         }
+        String sqlVenue = "SELECT capacity FROM venue WHERE venueName = ? ";
+        Integer capacity = jdbcTemplate.queryForObject(sqlVenue, Integer.class, body.venueName());
+
         if (body.dates() == null || body.dates().isEmpty()) {
             return error(400, "Add at least one date.");
-        }
+        } 
 
         List<String> tags = body.tags() == null ? List.of() : body.tags();
         String restriction = (body.restriction() == null || body.restriction().isBlank())
             ? null : body.restriction();
 
         List<EventDate> dates = body.dates();
+        //check if any date for a specific eventID is identical (not allowed)
+        HashSet<EventDate> uniqueDates = new HashSet<>();
+        if(dates.stream().anyMatch(d -> !uniqueDates.add(d))){
+            return error(400, "Do not have identical dates.");
+        }
 
         String sqlMaxEventId = "SELECT MAX(TO_NUMBER(EventId)) FROM event";
         int newId = jdbcTemplate.queryForObject(sqlMaxEventId, Integer.class) + 1;
@@ -186,7 +206,6 @@ public class EventController {
         String sqlOOE = "INSERT INTO organizer_organizes_event VALUES (?, ?)";
         jdbcTemplate.update(sqlOOE, organizer.ucid(), newId);
 
-
         String sqlTagged = "INSERT INTO event_is_tagged_with VALUES (?, ?)";
         List<Object[]> tagsAndId = tags.stream().map(tag -> new Object[]{newId, tag}).toList();
         jdbcTemplate.batchUpdate(sqlTagged, tagsAndId);
@@ -198,11 +217,9 @@ public class EventController {
         Event created = new Event(newId, body.eventName(), body.eventDescription(),
             body.venueName(), organizer.ucid(), organizer.organization(), organizer.isOfficial(),
             List.copyOf(body.dates()), List.copyOf(tags), body.fee(), restriction, capacity, 0);
-        // events.add(created);
         
         String sqlOCCKE = "INSERT INTO organizer_calendar_can_keep_event ( UCID, eventID, fileName ) VALUES (?, ?, ?)";
         jdbcTemplate.update(sqlOCCKE, organizer.ucid(), newId, fileName );
-
 
         return ResponseEntity.ok(created);
     }
@@ -220,12 +237,11 @@ public class EventController {
             FROM attendee_can_book_event
             WHERE UCID = ?
         """;
-        List<String> bookEvents = jdbcTemplate.query(sql, (rs, rowNum) -> {
-            return rs.getString("eventID");
+        List<Integer> bookEvents = jdbcTemplate.query(sql, (rs, rowNum) -> {
+            return rs.getInt("eventID");
         }, user.ucid());
 
         return ResponseEntity.ok(bookEvents);
-        // return ResponseEntity.ok(List.copyOf(bookings.getOrDefault(user.ucid(), Set.of())));
     }
 
     @PostMapping("/api/events/{id}/book")
@@ -242,22 +258,16 @@ public class EventController {
             return error(404, "Event not found.");
         }
         boolean booked = hasBooked(user.ucid(), id);
-        // Set<Integer> mine = bookings.computeIfAbsent(user.ucid(), k -> new HashSet<>());
-        // if (mine.contains(id)) {
-        //     return error(409, "You already booked this event.");
-        // }
         if (booked) {
             return error(409, "You already booked this event.");
         }
         if (event.numberOfAttendees() >= event.maxAttendeeLimit()) {
             return error(409, "Sorry, this event is full.");
         }
-        // mine.add(id);
 
         String sql = "INSERT INTO attendee_can_book_event VALUES (?, ?)";
         jdbcTemplate.update(sql, user.ucid(), id);
 
-        // raiseAttendeeCount(id);
         return ResponseEntity.noContent().build();
     }
 
@@ -271,43 +281,303 @@ public class EventController {
         String sql = """
             SELECT eventID
             FROM attendee_calendar_can_keep_event
-            WHERE UCID = ? AND fileName = ?
+            WHERE UCID = ?
         """;
-        List<String> keptEvents = jdbcTemplate.query(sql, (rs, rowNum) -> {
-            return rs.getString("eventID");
-        }, user.ucid(), fileName);
+        List<Integer> keptEvents = jdbcTemplate.query(sql, (rs, rowNum) -> {
+            return rs.getInt("eventID");
+        }, user.ucid());
 
         return ResponseEntity.ok(keptEvents);
-        // return ResponseEntity.ok(List.copyOf(calendars.getOrDefault(user.ucid(), Set.of())));
     }
 
     @PostMapping("/api/calendar")
-    public synchronized ResponseEntity<?> addToCalendar(@RequestBody AddRequest body,
-                                                        HttpSession session) {
+    public synchronized ResponseEntity<?> addToCalendar(@RequestBody AddRequest body, HttpSession session) {
         AuthController.User user = currentUser(session);
         if (user == null) {
             return error(401, "Please log in first.");
         }
-
         Event event = find(body.eventId());
         if (event == null) {
             return error(404, "Event not found.");
         }
         
         boolean booked = hasBooked(user.ucid(), body.eventId());
-        // boolean booked = bookings.getOrDefault(user.ucid(), Set.of()).contains(body.eventId());
         boolean organizesIt = event.organizerUcid().equals(user.ucid());
 
         if (!booked && !organizesIt) {
             return error(409, "Book this event before adding it to your calendar.");
         }
-        // calendars.computeIfAbsent(user.ucid(), k -> new HashSet<>()).add(body.eventId());
 
         String sql = "INSERT INTO attendee_calendar_can_keep_event (UCID, fileName, eventID) VALUES (?, ?, ?)";
         jdbcTemplate.update(sql, user.ucid(),fileName, body.eventId());
 
         return ResponseEntity.noContent().build();
     }
+    
+    @DeleteMapping("/api/calendar/{eventId}")
+    public synchronized ResponseEntity<?> removeFromCalendar(@PathVariable("eventId") int eventId, HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        Event event = find(eventId);
+        if (event == null) {
+            return error(404, "Event not found.");
+        }
+        
+       // boolean booked = hasBooked(user.ucid(), eventId);
+     //   boolean organizesIt = event.organizerUcid().equals(user.ucid());
+      //  if (!organizeIt) {
+     //       return error(409, "event is in Organizer alendar");
+     //   }
+
+        String sql = """
+        DELETE FROM attendee_calendar_can_keep_event
+        WHERE UCID = ? AND fileName = ? AND eventID = ?
+        """;
+        jdbcTemplate.update(sql, user.ucid(), fileName, eventId);
+        
+        return ResponseEntity.noContent().build();
+    }
+   @GetMapping("/api/download-organizer-calendar")
+    public synchronized ResponseEntity<?> createOrganizerCalendarICS(HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        if (!user.roles().contains("organizer")){
+            return error(401, "Please become a organizer first.");
+        }
+        updateOrganizerICS(user.ucid(), fileName);
+        String sql = """
+            SELECT fileData
+            FROM organizer_calendar
+            WHERE UCID = ? AND fileName = ?
+        """;
+        String fileData;
+        try {
+            fileData = jdbcTemplate.queryForObject(sql, String.class, user.ucid(), fileName);
+            if (fileData == null) 
+                return error(404, "Calendar data not found.");
+            
+        }  catch (Exception e) { // error handling
+            return ResponseEntity.status(404)
+                .body(Map.of("message", "Could not get the fileData for .ics"));
+        }
+
+        
+
+        return ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType("text/calendar; charset=UTF-8"))
+            .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"organizer_calendar.ics\""
+            ).body(fileData.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @GetMapping("/api/download-attendee-calendar")
+    public synchronized ResponseEntity<?> createAttendeeCalendarICS(HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        updateAttendeeICS(user.ucid(), fileName);
+        String sql = """
+            SELECT fileData
+            FROM attendee_calendar
+            WHERE UCID = ? AND fileName = ?
+        """;
+        String fileData;
+        try {
+            fileData = jdbcTemplate.queryForObject(sql, String.class, user.ucid(), fileName);
+            if (fileData == null) 
+                return error(404, "Calendar data not found.");
+            
+        }  catch (Exception e) { // error handling
+            return ResponseEntity.status(404)
+                .body(Map.of("message", "Could not get the fileData for .ics"));
+        }
+
+        
+
+        return ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType("text/calendar; charset=UTF-8"))
+            .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"attendee_calendar.ics\""
+            ).body(fileData.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    //PRECONDITION UCID exists, and fileName is a/the calendar associated with it 
+    private void updateAttendeeICS(String UCID, String fileName){
+          String sql = """
+          SELECT accke.eventID,
+                 TO_CHAR(d.calendarDate, 'YYYYMMDD') AS eventDate,
+                 TO_CHAR(d.startTime, 'HH24MISS') AS startTime,
+                 TO_CHAR(d.endTime, 'HH24MISS') AS endTime,
+                 e.eventDescription,
+                 e.venueName
+        FROM attendee_calendar_can_keep_event accke
+        JOIN event e USING (eventID)
+        JOIN eventDate d USING (eventID)
+        WHERE accke.UCID = ? AND accke.fileName = ?
+        ORDER BY d.calendarDate, d.startTime
+        """;
+        List<String> eventLines = jdbcTemplate.query( sql,
+            (rs, rowNum) -> {
+                String eventId = rs.getString("eventID");
+                String date = rs.getString("eventDate");
+                String start = rs.getString("startTime");
+                String end = rs.getString("endTime");
+
+                return String.join("\r\n",
+                    "BEGIN:VEVENT",
+                    "UID:" + escapeIcs(eventId + "-" + date) + "@example.com",
+                    "DTSTAMP:" + java.time.format.DateTimeFormatter
+                        .ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                        .withZone(java.time.ZoneOffset.UTC)
+                        .format(java.time.Instant.now()),
+                    "DTSTART:" + date + "T" + start,
+                    "DTEND:" + date + "T" + end,
+                    "DESCRIPTION:" + escapeIcs(rs.getString("eventDescription")),
+                    "LOCATION:" + escapeIcs(rs.getString("venueName")),
+                    "END:VEVENT");
+                },UCID, fileName);
+
+        String fileData = "BEGIN:VCALENDAR\r\n"
+            + "VERSION:2.0\r\n"
+            + "PRODID:-//Example App//Events//EN\r\n"
+            + String.join("\r\n", eventLines)
+            + "\r\nEND:VCALENDAR\r\n";
+
+        String updateSql = """
+            UPDATE attendee_calendar
+            SET fileData = ?
+            WHERE UCID = ? AND fileName = ?
+            """;
+        
+        jdbcTemplate.update(updateSql, fileData, UCID, fileName);
+    
+    }
+     //PRECONDITION UCID exists, and fileName is a/the calendar associated with it 
+    private void updateOrganizerICS(String UCID, String fileName){
+          String sql = """
+          SELECT occke.eventID,
+                 TO_CHAR(d.calendarDate, 'YYYYMMDD') AS eventDate,
+                 TO_CHAR(d.startTime, 'HH24MISS') AS startTime,
+                 TO_CHAR(d.endTime, 'HH24MISS') AS endTime,
+                 e.eventDescription,
+                 e.venueName
+        FROM organizer_calendar_can_keep_event occke
+        JOIN event e USING (eventID)
+        JOIN eventDate d USING (eventID)
+        WHERE occke.UCID = ? AND occke.fileName = ?
+        ORDER BY d.calendarDate, d.startTime
+        """;
+        List<String> eventLines = jdbcTemplate.query( sql,
+            (rs, rowNum) -> {
+                String eventId = rs.getString("eventID");
+                String date = rs.getString("eventDate");
+                String start = rs.getString("startTime");
+                String end = rs.getString("endTime");
+
+                return String.join("\r\n",
+                    "BEGIN:VEVENT",
+                    "UID:" + escapeIcs(eventId + "-" + date) + "@example.com",
+                    "DTSTAMP:" + java.time.format.DateTimeFormatter
+                        .ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                        .withZone(java.time.ZoneOffset.UTC)
+                        .format(java.time.Instant.now()),
+                    "DTSTART:" + date + "T" + start,
+                    "DTEND:" + date + "T" + end,
+                    "DESCRIPTION:" + escapeIcs(rs.getString("eventDescription")),
+                    "LOCATION:" + escapeIcs(rs.getString("venueName")),
+                    "END:VEVENT");
+                },UCID, fileName);
+
+        String fileData = "BEGIN:VCALENDAR\r\n"
+            + "VERSION:2.0\r\n"
+            + "PRODID:-//Example App//Events//EN\r\n"
+            + String.join("\r\n", eventLines)
+            + "\r\nEND:VCALENDAR\r\n";
+
+        String updateSql = """
+            UPDATE organizer_calendar
+            SET fileData = ?
+            WHERE UCID = ? AND fileName = ?
+            """;
+        
+        jdbcTemplate.update(updateSql, fileData, UCID, fileName);
+    
+    }
+    
+    private String escapeIcs(String value) {
+        if (value == null) return "";
+        return value.replace("\\", "\\\\")
+                    .replace("\r\n", "\\n")
+                    .replace("\n", "\\n")
+                    .replace("\r", "\\n")
+                    .replace(",", "\\,")
+                    .replace(";", "\\;");
+    }
+
+    @DeleteMapping("/api/events/{id}/book")
+    public synchronized ResponseEntity<?> cancelBooking(@PathVariable("id") int id, HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        if (!user.roles().contains("attendee")) {
+            return error(409, "Only attendee accounts can unbook events.");
+        }
+        Event event = find(id);
+        if (event == null) {
+            return error(404, "Event not found.");
+        }
+        boolean booked = hasBooked(user.ucid(), id);
+        // Set<Integer> mine = bookings.computeIfAbsent(user.ucid(), k -> new HashSet<>());
+        // if (mine.contains(id)) {
+        //     return error(409, "You already booked this event.");
+        // }
+        if (!booked) {
+            return error(409, "You have not booked this event.");
+        }
+        // mine.add(id);
+
+        String sql = """
+        DELETE FROM attendee_can_book_event
+        WHERE UCID = ? AND eventID = ? 
+         """;
+        jdbcTemplate.update(sql, user.ucid(), id);
+        //if a booking is deleted and it is in the calendar, delete it from calendar
+        //if it is in the calendar, otherwise delete will delete nothing
+        sql = """ 
+        DELETE FROM attendee_calendar_can_keep_event
+        WHERE UCID = ? AND fileName = ? AND eventID = ?
+        """;
+        jdbcTemplate.update(sql, user.ucid(), fileName, id);
+    
+        // raiseAttendeeCount(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/api/events/{eventId}")
+    public synchronized ResponseEntity<?> cancelEvent(@PathVariable("eventId") int eventID, HttpSession session) {
+        AuthController.User user = currentUser(session);
+        if (user == null) {
+            return error(401, "Please log in first.");
+        }
+        Event event = find(eventID);
+        if (event == null) {
+            return error(404, "Event not found.");
+        }
+
+        String sql = """
+            DELETE
+            FROM event
+            WHERE eventID = ?
+        """;
+        jdbcTemplate.update(sql, eventID);
+        return ResponseEntity.noContent().build();
+    }
+
+
 
     // ---- small helpers ----
 
@@ -322,6 +592,16 @@ public class EventController {
             WHERE UCID = ? AND eventID = ?
         """;
         Integer count = jdbcTemplate.queryForObject(sql, Integer.class, UCID, eventID);
+        return count != null && count > 0;
+    }
+
+    private boolean getIsMember(String UCID, String orgName){
+        String sql = """
+            SELECT COUNT(*)
+            FROM member_of_organization
+            WHERE UCID = ? AND organizationName = ?
+        """;
+        Integer count = jdbcTemplate.queryForObject(sql, Integer.class, UCID, orgName);
         return count != null && count > 0;
     }
 
@@ -358,7 +638,7 @@ public class EventController {
             FROM event_date
             WHERE eventId = ?
         """;
-        List<EventDate> dateInfo = jdbcTemplate.query(sqlDates, (rs, rowNUm) -> {
+        List<EventDate> dateInfo = jdbcTemplate.query(sqlDates, (rs, rowNum) -> {
             EventDate date = new EventDate(
                     rs.getString("calendarDate"),
                     rs.getString("startTime"),
@@ -368,13 +648,35 @@ public class EventController {
         }, eventId);
 
         String sqlKeywords = """
-            SELECT tag
-            FROM event_is_tagged_with
+            SELECT evtag.tag, atdres.attendeeRestriction, atdfee.payment
+            FROM event_is_tagged_with evtag
+                LEFT JOIN attendee_restriction atdres   ON evtag.tag = atdres.tag
+                LEFT JOIN attendance_fee atdfee         ON evtag.tag = atdfee.tag
             WHERE eventID = ?
         """;
-        List<String> keywords = jdbcTemplate.query(sqlKeywords, (rs, rowNum) -> {
-            return rs.getString("tag");
+        List<List<String>> tags = jdbcTemplate.query(sqlKeywords, (rs, rowNum) -> {
+            return Arrays.asList(
+                String.valueOf(rs.getString("tag")),
+                String.valueOf(rs.getString("attendeeRestriction")),
+                String.valueOf(rs.getString("payment"))
+            );
         }, eventId);
+
+        List<String> keywords = new ArrayList<>();
+        int fee = 0;
+        String restriction = "";
+        for (List<String> tag : tags) {
+            keywords.add(tag.get(0));
+            if (tag.get(1) != null && !tag.get(1).equals("null")) {
+                restriction = tag.get(1);
+            }
+            if (tag.get(2) != null && !tag.get(2).equals("null")) {
+                fee = Integer.parseInt(tag.get(2));
+            }
+        }
+        // make effectively final so it can go in lambda function
+        int i = fee;
+        String s = restriction;
 
         String sqlAttendees = """
             SELECT COUNT(*)
@@ -400,8 +702,8 @@ public class EventController {
                 (boolean) organizerInfo.get("isOfficial"),
                 dateInfo,
                 keywords,
-                0,
-                "",
+                i,
+                s,
                 rs.getInt("capacity"),
                 attendees
             );
@@ -411,25 +713,8 @@ public class EventController {
         return foundEvent;
     }
 
-    // Below code should not be needed anymore since we just count the number of attendees from attendee_can_book_event
-
-    // Records can't be edited, so we swap in a copy with the count raised by one.
-    // private void raiseAttendeeCount(int eventId) {
-    //     String sqlSize = "SELECT COUNT(*) FROM event";
-    //     Integer size = jdbcTemplate.queryForObject(sqlSize, Integer.class);
-
-    //     for (int i = 0; i < size; i++) {
-    //         Event e = events.get(i);
-    //         if (e.eventId() == eventId) {
-    //             events.set(i, new Event(e.eventId(), e.eventName(), e.eventDescription(),
-    //                 e.venueName(), e.organizerUcid(), e.organization(), e.isOfficial(),
-    //                 e.dates(), e.tags(), e.fee(), e.restriction(),
-    //                 e.maxAttendeeLimit(), e.numberOfAttendees() + 1));
-    //         }
-    //     }
-    // }
-
     private ResponseEntity<?> error(int status, String message) {
         return ResponseEntity.status(status).body(Map.of("message", message));
     }
+
 }

@@ -79,7 +79,7 @@ CREATE TABLE member_in_organization (
 CREATE TABLE attendee_calendar (
     UCID     VARCHAR2(8) NOT NULL,
     fileName VARCHAR2(255) NOT NULL,
-    fileData VARCHAR2(255),
+    fileData CLOB,
     PRIMARY KEY (UCID, fileName),
     FOREIGN KEY (UCID) REFERENCES attendee (UCID)
 );
@@ -173,7 +173,7 @@ CREATE TABLE organizer_organizes_event (
 CREATE TABLE organizer_calendar (
     UCID     VARCHAR2(8) NOT NULL,
     fileName VARCHAR2(255) NOT NULL,
-    fileData VARCHAR2(255),
+    fileData CLOB,
     PRIMARY KEY (UCID, fileName),
     FOREIGN KEY (UCID) REFERENCES organizer (UCID)
 );
