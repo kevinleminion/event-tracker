@@ -25,7 +25,7 @@ public class OrganizationController {
     public List<String> getOrganizations() {
         String sql = """
         SELECT DISTINCT organizationName
-        FROM member_in_organization
+        FROM organizer
         """;
         return jdbcTemplate.queryForList(sql, String.class);
     }
