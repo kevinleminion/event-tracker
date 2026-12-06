@@ -45,20 +45,21 @@ public class OrganizationController {
         return jdbcTemplate.queryForList(sql, String.class, user.ucid());
     }
 
+    public record modifyMemberOrganizationsRequest(String organizationName) {}
     @PostMapping("/api/organizations/join")
-    public ResponseEntity<?> joinOrganization(@RequestBody String OrganizationName, HttpSession session) {
+    public ResponseEntity<?> joinOrganization(@RequestBody modifyMemberOrganizationsRequest body, HttpSession session) {
         AuthController.User user = currentUser(session);
         if (user == null) {
             return error(401, "Please log in first.");
         }
 
         String sql = "INSERT INTO member_in_organization VALUES (?, ?)";
-        jdbcTemplate.update(sql, user.ucid(), OrganizationName);
+        jdbcTemplate.update(sql, user.ucid(), body.organizationName);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/api/organizations/leave")
-    public ResponseEntity<?> leaveOrganization(@RequestBody String OrganizationName, HttpSession session) {
+    public ResponseEntity<?> leaveOrganization(@RequestBody modifyMemberOrganizationsRequest body, HttpSession session) {
         AuthController.User user = currentUser(session);
         if (user == null) {
             return error(401, "Please log in first.");
@@ -68,7 +69,7 @@ public class OrganizationController {
         DELETE FROM member_in_organization
         WHERE UCID = ? AND organizationName = ?
         """;
-        jdbcTemplate.update(sql, user.ucid(), OrganizationName);
+        jdbcTemplate.update(sql, user.ucid(), body.organizationName);
         return ResponseEntity.noContent().build();
     }
 
