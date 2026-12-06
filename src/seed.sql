@@ -101,4 +101,9 @@ INSERT INTO organizer_organizes_event VALUES
 INSERT INTO organizer_organizes_event VALUES
 ('30000002', '5');
 
+INSERT INTO member_in_organization values
+('30000001', 'Computer Science Club');
+INSERT INTO member_in_organization values
+('30000002', 'Students'' Union');
+
 COMMIT;

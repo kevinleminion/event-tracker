@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpSession;
 
-// effectively the same as keyword controller
 @RestController
 public class VenueController {
     public record CreateRequest( String venueName, String address, int capacity) {}

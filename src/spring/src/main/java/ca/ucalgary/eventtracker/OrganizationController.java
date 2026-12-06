@@ -8,15 +8,26 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpSession;
 
+@RestController
 public class OrganizationController {
 
     private final JdbcTemplate jdbcTemplate;
 
     public OrganizationController(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @GetMapping("/api/organizations")
+    public List<String> getOrganizations() {
+        String sql = """
+        SELECT DISTINCT organizationName
+        FROM member_in_organization
+        """;
+        return jdbcTemplate.queryForList(sql, String.class);
     }
 
     @GetMapping("/api/organizations/mine")
@@ -42,7 +53,7 @@ public class OrganizationController {
         }
 
         String sql = "INSERT INTO member_in_organization VALUES (?, ?)";
-        jdbcTemplate.update(sql, user.ucid());
+        jdbcTemplate.update(sql, user.ucid(), OrganizationName);
         return ResponseEntity.noContent().build();
     }
 
@@ -57,7 +68,7 @@ public class OrganizationController {
         DELETE FROM member_in_organization
         WHERE UCID = ? AND organizationName = ?
         """;
-        jdbcTemplate.update(sql, user.ucid());
+        jdbcTemplate.update(sql, user.ucid(), OrganizationName);
         return ResponseEntity.noContent().build();
     }
 

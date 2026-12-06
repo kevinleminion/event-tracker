@@ -26,7 +26,7 @@ public record CreateRequest( String tag, LocalDateTime createdAt) {}
         this.people = people;
     }
 
-    @GetMapping("/api/keywords") // whenever this address is requested run the method below
+    @GetMapping("/api/keywords") 
     public List<String> keywords() {
         String sql = "SELECT tag FROM keyword";
         return jdbcTemplate.queryForList(sql, String.class);
