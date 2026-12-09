@@ -4,6 +4,8 @@ import {
   getVenues,
   getOrganizers,
   getKeywords,
+  getFees,
+  getRestrictions,
   createEvent,
   cancelEvent,
   createVenue,
@@ -36,6 +38,8 @@ export default function App() {
   const [venues, setVenues] = useState([]);
   const [organizers, setOrganizers] = useState([]);
   const [keywords, setKeywords] = useState([]);
+  const [fees, setFees] = useState([]);
+  const [restrictions, setRestrictions] = useState([]);
   const [organizations, setOrganizations] = useState([]); // every organization that can be joined
 
   // ---- UI state ----
@@ -75,17 +79,21 @@ export default function App() {
   useEffect(() => {
     async function load() {
       try {
-        const [e, v, o, k, u] = await Promise.all([
+        const [e, v, o, k, f, r, u] = await Promise.all([
           getEvents(),
           getVenues(),
           getOrganizers(),
           getKeywords(),
+          getFees(),
+          getRestrictions(),
           getCurrentUser(), // restores the session if the user was already logged in
         ]);
         setEvents(e);
         setVenues(v);
         setOrganizers(o);
         setKeywords(k);
+        setFees(f);
+        setRestrictions(r);
         if (u) await loadUserData();
         setUser(u);
       } catch {
@@ -228,9 +236,13 @@ export default function App() {
     setVenues(await getVenues());
   }
 
-  async function handleCreateKeyword(tag) {
-    await createKeyword(tag);
-    setKeywords(await getKeywords());
+  async function handleCreateKeyword(keyword) {
+    await createKeyword(keyword);
+    // Refresh the dropdowns too, so the new keyword can be selected right away.
+    const [k, f, r] = await Promise.all([getKeywords(), getFees(), getRestrictions()]);
+    setKeywords(k);
+    setFees(f);
+    setRestrictions(r);
   }
 
   // The server returns the updated user, now with the "organizer" role.
@@ -347,6 +359,8 @@ export default function App() {
           <CreateEventForm
             venues={venues}
             keywords={keywords}
+            fees={fees}
+            restrictions={restrictions}
             onSubmit={handleCreateEvent}
             onAddVenue={handleCreateVenue}
             onAddKeyword={handleCreateKeyword}

@@ -16,6 +16,27 @@ export const getOrganizers = () =>
 export const getKeywords = () =>
   USE_MOCK ? delay([...keywords].sort()) : request('/api/keywords');
 
+// Specialized keywords have a value as well as their tag.
+const mockFees = [
+  { tag: 'free', payment: 0 },
+  { tag: '$5', payment: 5 },
+  { tag: '$10', payment: 10 },
+  { tag: '$20', payment: 20 },
+];
+const mockRestrictions = [
+  { tag: 'UofC students only', restriction: 'UofC students only' },
+  { tag: '18+', restriction: '18+' },
+];
+for (const { tag } of [...mockFees, ...mockRestrictions]) {
+  if (!keywords.includes(tag)) keywords.push(tag);
+}
+
+export const getFees = () =>
+  USE_MOCK ? delay([...mockFees]) : request('/api/fees');
+
+export const getRestrictions = () =>
+  USE_MOCK ? delay([...mockRestrictions]) : request('/api/restrictions');
+
 export const createEvent = (draft) =>
   USE_MOCK ? mockCreateEvent(draft) : request('/api/events', { method: 'POST', body: draft });
 
@@ -27,9 +48,9 @@ export const cancelEvent = (eventId) =>
 export const createVenue = (venue) =>
   USE_MOCK ? mockCreateVenue(venue) : request('/api/venues', { method: 'POST', body: venue });
 
-// tag: a short lowercase word. Organizers only.
-export const createKeyword = (tag) =>
-  USE_MOCK ? mockCreateKeyword(tag) : request('/api/keywords', { method: 'POST', body: { tag } });
+// keyword: { tag, payment?, restriction? }. Organizers only.
+export const createKeyword = (keyword) =>
+  USE_MOCK ? mockCreateKeyword(keyword) : request('/api/keywords', { method: 'POST', body: keyword });
 
 // ---- mock implementation (the real rules live in Spring + Oracle) ----
 async function mockCreateEvent(draft) {
@@ -40,6 +61,12 @@ async function mockCreateEvent(draft) {
   const venue = venues.find((v) => v.venueName === draft.venueName);
   if (!venue) throw new Error('Please choose a venue.');
 
+  const tags = [...new Set(draft.tags)];
+  const fees = mockFees.filter((f) => tags.includes(f.tag));
+  const restrictions = mockRestrictions.filter((r) => tags.includes(r.tag));
+  if (fees.length > 1 || restrictions.length > 1) {
+    throw new Error('Choose only one attendance fee and one attendee restriction.');
+  }
   const org = organizers.find((o) => o.ucid === user.ucid);
   const created = {
     eventId: Math.max(0, ...events.map((e) => e.eventId)) + 1,
@@ -50,9 +77,9 @@ async function mockCreateEvent(draft) {
     organization: org?.organization ?? user.name,
     isOfficial: org?.isOfficial ?? false,
     dates: draft.dates,
-    tags: draft.tags,
-    fee: draft.fee,
-    restriction: draft.restriction,
+    tags,
+    fee: fees[0]?.payment ?? 0,
+    restriction: restrictions[0]?.restriction ?? null,
     maxAttendeeLimit: venue.capacity, // the venue's capacity caps attendance
     numberOfAttendees: 0,
   };
@@ -97,14 +124,20 @@ async function mockCreateVenue({ venueName, address, capacity }) {
   return delay(null);
 }
 
-async function mockCreateKeyword(tag) {
+async function mockCreateKeyword({ tag, payment, restriction }) {
   const user = session.user;
   if (!user || !user.roles.includes('organizer')) {
     throw new Error('Only organizers can create keywords.');
   }
   const clean = tag.trim().toLowerCase();
   if (!clean) throw new Error('Please type a keyword.');
-  if (keywords.includes(clean)) throw new Error('That keyword already exists.');
+  if (keywords.some((k) => k.toLowerCase() === clean)) throw new Error('That keyword already exists.');
+  if (payment != null && (!Number.isFinite(payment) || payment < 0 || !/^\d+(\.\d{1,2})?$/.test(String(payment)))) {
+    throw new Error('Cost must be non-negative and have at most two decimal places.');
+  }
+  if (restriction?.length > 255) throw new Error('Restriction too long (Max length 255 characters)');
   keywords.push(clean);
+  if (payment != null) mockFees.push({ tag: clean, payment });
+  if (restriction?.trim()) mockRestrictions.push({ tag: clean, restriction: restriction.trim() });
   return delay(null);
 }

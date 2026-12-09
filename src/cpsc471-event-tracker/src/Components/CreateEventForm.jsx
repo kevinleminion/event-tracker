@@ -4,29 +4,42 @@ import AddVenueBox from '../Components/AddVenueBox.jsx';
 
 const emptyDate = { calendarDate: '', startTime: '', endTime: '' };
 
-// Choices instead of typing: the spec rewards click-based input.
-const FEE_OPTIONS = [0, 5, 10, 20];
-const RESTRICTION_OPTIONS = ['UofC students only', '18+'];
-
-// onSubmit(event), onAddVenue(venue) and onAddKeyword(tag) are async and throw on failure.
-export default function CreateEventForm({ venues, keywords, onSubmit, onAddVenue, onAddKeyword }) {
+// onSubmit(event), onAddVenue(venue) and onAddKeyword(keyword) are async and throw on failure.
+export default function CreateEventForm({ venues, keywords, fees, restrictions, onSubmit, onAddVenue, onAddKeyword }) {
   const [draft, setDraft] = useState({
     eventName: '',
     eventDescription: '',
     venueName: '',
     dates: [{ ...emptyDate }], // an event can have several dates (Event Date is a weak entity)
     tags: [],
-    fee: 0,
-    restriction: '',
   });
   const [error, setError] = useState('');
   const [newTag, setNewTag] = useState('');
+  const [newPayment, setNewPayment] = useState('');
+  const [newRestriction, setNewRestriction] = useState('');
+  const [addingKeyword, setAddingKeyword] = useState(false);
   const [tagError, setTagError] = useState('');
 
   const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
   const selectedVenue = venues.find((v) => v.venueName === draft.venueName);
 
   const update = (field, value) => setDraft((d) => ({ ...d, [field]: value }));
+
+  // Fee and restriction keywords are selected in the dropdowns instead of the chip list.
+  const regularKeywords = keywords.filter((tag) =>
+    !fees.some((f) => f.tag === tag) && !restrictions.some((r) => r.tag === tag));
+  const selectedFee = fees.find((f) => draft.tags.includes(f.tag));
+  const selectedRestriction = restrictions.find((r) => draft.tags.includes(r.tag));
+
+  // Replace the selected specialized keyword. A keyword that has both values selects both.
+  function selectSpecialized(tag, options, otherOptions) {
+    setDraft((d) => {
+      const replacesBoth = otherOptions.some((o) => o.tag === tag);
+      const tags = d.tags.filter((t) => !options.some((o) => o.tag === t)
+        && !(replacesBoth && otherOptions.some((o) => o.tag === t)));
+      return { ...d, tags: tag ? [...new Set([...tags, tag])] : tags };
+    });
+  }
 
   // ---- the list of dates ----
   const updateDate = (index, field, value) =>
@@ -54,13 +67,31 @@ export default function CreateEventForm({ venues, keywords, onSubmit, onAddVenue
       setTagError('Please type a keyword first.');
       return;
     }
+    const paymentText = newPayment.trim();
+    const payment = paymentText === '' ? null : Number(paymentText);
+    const restriction = newRestriction.trim() || null;
+    if (payment !== null && (!/^\d+(\.\d{1,2})?$/.test(paymentText) || !Number.isFinite(payment))) {
+      setTagError('Cost must be non-negative and have at most two decimal places.');
+      return;
+    }
+    if (addingKeyword) return;
     setTagError('');
+    setAddingKeyword(true);
     try {
-      await onAddKeyword(tag);
-      setDraft((d) => (d.tags.includes(tag) ? d : { ...d, tags: [...d.tags, tag] }));
+      await onAddKeyword({ tag, payment, restriction });
+      // Select the new keyword, replacing any fee or restriction it supplies.
+      setDraft((d) => {
+        const tags = d.tags.filter((t) => !(payment !== null && fees.some((f) => f.tag === t))
+          && !(restriction && restrictions.some((r) => r.tag === t)));
+        return { ...d, tags: [...new Set([...tags, tag])] };
+      });
       setNewTag('');
+      setNewPayment('');
+      setNewRestriction('');
     } catch (err) {
       setTagError(err.message);
+    } finally {
+      setAddingKeyword(false);
     }
   }
 
@@ -80,11 +111,7 @@ export default function CreateEventForm({ venues, keywords, onSubmit, onAddVenue
     }
     setError('');
     try {
-      await onSubmit({
-        ...draft,
-        fee: Number(draft.fee),
-        restriction: draft.restriction || null,
-      });
+      await onSubmit(draft); // the server looks up the cost and restriction from the tags
     } catch (err) {
       setError(err.message);
     }
@@ -172,7 +199,7 @@ export default function CreateEventForm({ venues, keywords, onSubmit, onAddVenue
 
       <div className="filter-group" role="group" aria-label="Keywords">
         Keywords
-        <ChipPicker options={keywords} selected={draft.tags} onToggle={toggleTag} />
+        <ChipPicker options={regularKeywords} selected={draft.tags} onToggle={toggleTag} />
         <div className="inline-add">
           <input
             aria-label="New keyword"
@@ -182,10 +209,30 @@ export default function CreateEventForm({ venues, keywords, onSubmit, onAddVenue
             onChange={(e) => setNewTag(e.target.value)}
             onKeyDown={addKeywordOnEnter}
           />
-          <button type="button" onClick={addKeyword}>
-            Add keyword
-          </button>
         </div>
+        <label>
+          Keyword cost (optional)
+          <input
+            inputMode="decimal"
+            placeholder="e.g. 5.50 (0 for free)"
+            value={newPayment}
+            onChange={(e) => setNewPayment(e.target.value)}
+            onKeyDown={addKeywordOnEnter}
+          />
+        </label>
+        <label>
+          Keyword restriction (optional)
+          <input
+            placeholder="e.g. Graduate students only"
+            maxLength={255}
+            value={newRestriction}
+            onChange={(e) => setNewRestriction(e.target.value)}
+            onKeyDown={addKeywordOnEnter}
+          />
+        </label>
+        <button type="button" onClick={addKeyword} disabled={addingKeyword}>
+          Add keyword
+        </button>
         {tagError && (
           <p role="alert" className="error">
             {tagError}
@@ -195,10 +242,11 @@ export default function CreateEventForm({ venues, keywords, onSubmit, onAddVenue
 
       <label>
         Cost
-        <select value={draft.fee} onChange={(e) => update('fee', e.target.value)}>
-          {FEE_OPTIONS.map((f) => (
-            <option key={f} value={f}>
-              {f === 0 ? 'Free' : `$${f}`}
+        <select value={selectedFee?.tag ?? ''} onChange={(e) => selectSpecialized(e.target.value, fees, restrictions)}>
+          <option value="">Free (no fee keyword)</option>
+          {fees.map((f) => (
+            <option key={f.tag} value={f.tag}>
+              {f.payment === 0 ? 'Free' : `$${f.payment}`} ({f.tag})
             </option>
           ))}
         </select>
@@ -206,11 +254,11 @@ export default function CreateEventForm({ venues, keywords, onSubmit, onAddVenue
 
       <label>
         Open to
-        <select value={draft.restriction} onChange={(e) => update('restriction', e.target.value)}>
+        <select value={selectedRestriction?.tag ?? ''} onChange={(e) => selectSpecialized(e.target.value, restrictions, fees)}>
           <option value="">Everyone</option>
-          {RESTRICTION_OPTIONS.map((r) => (
-            <option key={r} value={r}>
-              {r}
+          {restrictions.map((r) => (
+            <option key={r.tag} value={r.tag}>
+              {r.tag}{r.restriction !== r.tag ? ` — ${r.restriction}` : ''}
             </option>
           ))}
         </select>
@@ -221,7 +269,7 @@ export default function CreateEventForm({ venues, keywords, onSubmit, onAddVenue
           {error}
         </p>
       )}
-      <button type="submit">Create event</button>
+      <button type="submit" disabled={addingKeyword}>Create event</button>
     </form>
   );
 }

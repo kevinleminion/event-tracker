@@ -1,6 +1,8 @@
 package ca.ucalgary.eventtracker;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,6 +11,7 @@ import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,7 +48,7 @@ public class EventController {
         @JsonProperty("isOfficial") boolean isOfficial,
         List<EventDate> dates,
         List<String> tags,
-        int fee,
+        BigDecimal fee,
         String restriction,
         int maxAttendeeLimit,
         int numberOfAttendees) {}
@@ -53,7 +56,7 @@ public class EventController {
     // What an organizer sends to create an event.
     public record CreateRequest(String eventName, String eventDescription, String venueName,
                                 List<EventDate> dates, List<String> tags,
-                                int fee, String restriction) {}
+                                BigDecimal fee, String restriction) {}
 
     // What the front end sends to add something to the calendar.
     public record AddRequest(int eventId) {}
@@ -123,7 +126,7 @@ public class EventController {
             }, eventID);
 
             List<String> keywords = new ArrayList<>();
-            int fee = 0;
+            BigDecimal fee = BigDecimal.ZERO;
             String restriction = "";
             for (List<String> tag : tags) {
                 keywords.add(tag.get(0));
@@ -131,7 +134,7 @@ public class EventController {
                     restriction = tag.get(1);
                 }
                 if (tag.get(2) != null && !tag.get(2).equals("null")) {
-                    fee = Integer.parseInt(tag.get(2));
+                    fee = new BigDecimal(tag.get(2));
                 }
             }
             
@@ -155,6 +158,7 @@ public class EventController {
     }
 
     @PostMapping("/api/events")
+    @Transactional // the event, dates, tags and calendar entry are added together
     public synchronized ResponseEntity<?> create(@RequestBody CreateRequest body, HttpSession session) {
         AuthController.User user = currentUser(session);
         if (user == null) {
@@ -184,9 +188,37 @@ public class EventController {
             return error(400, "Add at least one date.");
         } 
 
-        List<String> tags = body.tags() == null ? List.of() : body.tags();
-        String restriction = (body.restriction() == null || body.restriction().isBlank())
-            ? null : body.restriction();
+        List<String> tags = body.tags() == null ? List.of() : new ArrayList<>(new LinkedHashSet<>(body.tags()));
+        BigDecimal fee = BigDecimal.ZERO;
+        String restriction = null;
+        boolean hasFee = false;
+        // The fee and restriction come from the selected keywords, not the values sent by React.
+        String sqlTag = """
+            SELECT k.tag, f.payment, r.attendeeRestriction
+            FROM keyword k
+                LEFT JOIN attendance_fee f ON k.tag = f.tag
+                LEFT JOIN attendee_restriction r ON k.tag = r.tag
+            WHERE k.tag = ?
+        """;
+        record TagDetails(BigDecimal payment, String restriction) {}
+        for (String tag : tags) {
+            List<TagDetails> found = jdbcTemplate.query(sqlTag,
+                (rs, rowNum) -> new TagDetails(rs.getBigDecimal("payment"), rs.getString("attendeeRestriction")), tag);
+            if (found.isEmpty()) {
+                return error(400, "Unknown keyword: " + tag);
+            }
+            BigDecimal payment = found.get(0).payment();
+            String selectedRestriction = found.get(0).restriction();
+            if (payment != null) {
+                if (hasFee) return error(400, "Choose only one attendance fee.");
+                fee = payment;
+                hasFee = true;
+            }
+            if (selectedRestriction != null) {
+                if (restriction != null) return error(400, "Choose only one attendee restriction.");
+                restriction = selectedRestriction;
+            }
+        }
 
         List<EventDate> dates = body.dates();
         //check if any date for a specific eventID is identical (not allowed)
@@ -195,7 +227,7 @@ public class EventController {
             return error(400, "Do not have identical dates.");
         }
 
-        String sqlMaxEventId = "SELECT MAX(TO_NUMBER(EventId)) FROM event";
+        String sqlMaxEventId = "SELECT NVL(MAX(TO_NUMBER(EventId)), 0) FROM event";
         int newId = jdbcTemplate.queryForObject(sqlMaxEventId, Integer.class) + 1;
         // int newId = events.stream().mapToInt(Event::eventId).max().orElse(0) + 1;
         // The venue's capacity becomes the event's attendee limit.
@@ -216,7 +248,7 @@ public class EventController {
 
         Event created = new Event(newId, body.eventName(), body.eventDescription(),
             body.venueName(), organizer.ucid(), organizer.organization(), organizer.isOfficial(),
-            List.copyOf(body.dates()), List.copyOf(tags), body.fee(), restriction, capacity, 0);
+            List.copyOf(body.dates()), List.copyOf(tags), fee, restriction, capacity, 0);
         
         String sqlOCCKE = "INSERT INTO organizer_calendar_can_keep_event ( UCID, eventID, fileName ) VALUES (?, ?, ?)";
         jdbcTemplate.update(sqlOCCKE, organizer.ucid(), newId, fileName );
@@ -348,24 +380,7 @@ public class EventController {
         if (!user.roles().contains("organizer")){
             return error(401, "Please become a organizer first.");
         }
-        updateOrganizerICS(user.ucid(), fileName);
-        String sql = """
-            SELECT fileData
-            FROM organizer_calendar
-            WHERE UCID = ? AND fileName = ?
-        """;
-        String fileData;
-        try {
-            fileData = jdbcTemplate.queryForObject(sql, String.class, user.ucid(), fileName);
-            if (fileData == null) 
-                return error(404, "Calendar data not found.");
-            
-        }  catch (Exception e) { // error handling
-            return ResponseEntity.status(404)
-                .body(Map.of("message", "Could not get the fileData for .ics"));
-        }
-
-        
+        String fileData = updateOrganizerICS(user.ucid(), fileName);
 
         return ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType("text/calendar; charset=UTF-8"))
             .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
@@ -379,24 +394,7 @@ public class EventController {
         if (user == null) {
             return error(401, "Please log in first.");
         }
-        updateAttendeeICS(user.ucid(), fileName);
-        String sql = """
-            SELECT fileData
-            FROM attendee_calendar
-            WHERE UCID = ? AND fileName = ?
-        """;
-        String fileData;
-        try {
-            fileData = jdbcTemplate.queryForObject(sql, String.class, user.ucid(), fileName);
-            if (fileData == null) 
-                return error(404, "Calendar data not found.");
-            
-        }  catch (Exception e) { // error handling
-            return ResponseEntity.status(404)
-                .body(Map.of("message", "Could not get the fileData for .ics"));
-        }
-
-        
+        String fileData = updateAttendeeICS(user.ucid(), fileName);
 
         return ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType("text/calendar; charset=UTF-8"))
             .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
@@ -405,17 +403,18 @@ public class EventController {
     }
 
     //PRECONDITION UCID exists, and fileName is a/the calendar associated with it 
-    private void updateAttendeeICS(String UCID, String fileName){
+    private String updateAttendeeICS(String UCID, String fileName){
           String sql = """
           SELECT accke.eventID,
                  TO_CHAR(d.calendarDate, 'YYYYMMDD') AS eventDate,
                  TO_CHAR(d.startTime, 'HH24MISS') AS startTime,
                  TO_CHAR(d.endTime, 'HH24MISS') AS endTime,
+                 e.eventName,
                  e.eventDescription,
                  e.venueName
         FROM attendee_calendar_can_keep_event accke
-        JOIN event e USING (eventID)
-        JOIN eventDate d USING (eventID)
+        JOIN event e ON e.eventID = accke.eventID
+        JOIN event_date d ON d.eventID = e.eventID
         WHERE accke.UCID = ? AND accke.fileName = ?
         ORDER BY d.calendarDate, d.startTime
         """;
@@ -428,13 +427,14 @@ public class EventController {
 
                 return String.join("\r\n",
                     "BEGIN:VEVENT",
-                    "UID:" + escapeIcs(eventId + "-" + date) + "@example.com",
+                    "UID:" + escapeIcs(eventId + "-" + date + "-" + start + "-" + end) + "@eventtracker",
                     "DTSTAMP:" + java.time.format.DateTimeFormatter
                         .ofPattern("yyyyMMdd'T'HHmmss'Z'")
                         .withZone(java.time.ZoneOffset.UTC)
                         .format(java.time.Instant.now()),
                     "DTSTART:" + date + "T" + start,
                     "DTEND:" + date + "T" + end,
+                    "SUMMARY:" + escapeIcs(rs.getString("eventName")),
                     "DESCRIPTION:" + escapeIcs(rs.getString("eventDescription")),
                     "LOCATION:" + escapeIcs(rs.getString("venueName")),
                     "END:VEVENT");
@@ -443,8 +443,8 @@ public class EventController {
         String fileData = "BEGIN:VCALENDAR\r\n"
             + "VERSION:2.0\r\n"
             + "PRODID:-//Example App//Events//EN\r\n"
-            + String.join("\r\n", eventLines)
-            + "\r\nEND:VCALENDAR\r\n";
+            + (eventLines.isEmpty() ? "" : String.join("\r\n", eventLines) + "\r\n")
+            + "END:VCALENDAR\r\n";
 
         String updateSql = """
             UPDATE attendee_calendar
@@ -453,20 +453,21 @@ public class EventController {
             """;
         
         jdbcTemplate.update(updateSql, fileData, UCID, fileName);
-    
+        return fileData;
     }
      //PRECONDITION UCID exists, and fileName is a/the calendar associated with it 
-    private void updateOrganizerICS(String UCID, String fileName){
+    private String updateOrganizerICS(String UCID, String fileName){
           String sql = """
           SELECT occke.eventID,
                  TO_CHAR(d.calendarDate, 'YYYYMMDD') AS eventDate,
                  TO_CHAR(d.startTime, 'HH24MISS') AS startTime,
                  TO_CHAR(d.endTime, 'HH24MISS') AS endTime,
+                 e.eventName,
                  e.eventDescription,
                  e.venueName
         FROM organizer_calendar_can_keep_event occke
-        JOIN event e USING (eventID)
-        JOIN eventDate d USING (eventID)
+        JOIN event e ON e.eventID = occke.eventID
+        JOIN event_date d ON d.eventID = e.eventID
         WHERE occke.UCID = ? AND occke.fileName = ?
         ORDER BY d.calendarDate, d.startTime
         """;
@@ -479,13 +480,14 @@ public class EventController {
 
                 return String.join("\r\n",
                     "BEGIN:VEVENT",
-                    "UID:" + escapeIcs(eventId + "-" + date) + "@example.com",
+                    "UID:" + escapeIcs(eventId + "-" + date + "-" + start + "-" + end) + "@eventtracker",
                     "DTSTAMP:" + java.time.format.DateTimeFormatter
                         .ofPattern("yyyyMMdd'T'HHmmss'Z'")
                         .withZone(java.time.ZoneOffset.UTC)
                         .format(java.time.Instant.now()),
                     "DTSTART:" + date + "T" + start,
                     "DTEND:" + date + "T" + end,
+                    "SUMMARY:" + escapeIcs(rs.getString("eventName")),
                     "DESCRIPTION:" + escapeIcs(rs.getString("eventDescription")),
                     "LOCATION:" + escapeIcs(rs.getString("venueName")),
                     "END:VEVENT");
@@ -494,8 +496,8 @@ public class EventController {
         String fileData = "BEGIN:VCALENDAR\r\n"
             + "VERSION:2.0\r\n"
             + "PRODID:-//Example App//Events//EN\r\n"
-            + String.join("\r\n", eventLines)
-            + "\r\nEND:VCALENDAR\r\n";
+            + (eventLines.isEmpty() ? "" : String.join("\r\n", eventLines) + "\r\n")
+            + "END:VCALENDAR\r\n";
 
         String updateSql = """
             UPDATE organizer_calendar
@@ -504,7 +506,7 @@ public class EventController {
             """;
         
         jdbcTemplate.update(updateSql, fileData, UCID, fileName);
-    
+        return fileData;
     }
     
     private String escapeIcs(String value) {
@@ -663,7 +665,7 @@ public class EventController {
         }, eventId);
 
         List<String> keywords = new ArrayList<>();
-        int fee = 0;
+        BigDecimal fee = BigDecimal.ZERO;
         String restriction = "";
         for (List<String> tag : tags) {
             keywords.add(tag.get(0));
@@ -671,11 +673,11 @@ public class EventController {
                 restriction = tag.get(1);
             }
             if (tag.get(2) != null && !tag.get(2).equals("null")) {
-                fee = Integer.parseInt(tag.get(2));
+                fee = new BigDecimal(tag.get(2));
             }
         }
         // make effectively final so it can go in lambda function
-        int i = fee;
+        BigDecimal i = fee;
         String s = restriction;
 
         String sqlAttendees = """

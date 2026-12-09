@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { downloadCalendar } from '../api/calendar.js';
 import { formatSlot } from '../utils/format.js';
  
 // displays calendar items, starting from the earliest first
@@ -30,14 +32,35 @@ function CalendarList({ events, onOpen, emptyText }) {
 // events     = the attendee calendar (events this user booked and kept)
 // organizing = the organizer calendar (events this user created); only used if isOrganizer
 export default function CalendarView({ events, organizing, isOrganizer, onOpen }) {
+  const [error, setError] = useState('');
+  const [downloading, setDownloading] = useState(false);
+
+  async function download(kind) {
+    setError('');
+    setDownloading(true);
+    try {
+      await downloadCalendar(kind);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   // Plain attendees see one calendar, exactly as before.
   if (!isOrganizer) {
     return (
-      <CalendarList
-        events={events}
-        onOpen={onOpen}
-        emptyText="Nothing saved yet. Open an event and choose “Add to calendar”."
-      />
+      <>
+        <button type="button" disabled={downloading} onClick={() => download('attendee')}>
+          Download attendee calendar
+        </button>
+        <CalendarList
+          events={events}
+          onOpen={onOpen}
+          emptyText="Nothing saved yet. Open an event and choose “Add to calendar”."
+        />
+        {error && <p role="alert" className="error">{error}</p>}
+      </>
     );
   }
  
@@ -45,17 +68,24 @@ export default function CalendarView({ events, organizing, isOrganizer, onOpen }
   return (
     <>
       <h3>Events I’m attending</h3>
+      <button type="button" disabled={downloading} onClick={() => download('attendee')}>
+        Download attendee calendar
+      </button>
       <CalendarList
         events={events}
         onOpen={onOpen}
         emptyText="Nothing saved yet. Book an event, then choose “Add to calendar”."
       />
       <h3>Events I’m organizing</h3>
+      <button type="button" disabled={downloading} onClick={() => download('organizer')}>
+        Download organizer calendar
+      </button>
       <CalendarList
         events={organizing}
         onOpen={onOpen}
         emptyText="You haven’t created any events yet."
       />
+      {error && <p role="alert" className="error">{error}</p>}
     </>
   );
 }
