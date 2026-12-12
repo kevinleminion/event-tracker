@@ -1,5 +1,6 @@
 # CPSC471-Event-Tracker
-**Authors:** Anthony Silva, Danny MEDJNOUN, Jordan TRAN.
+**Authors:** Anthony Silva - UCID 30214213, Dan Medjnoun - UCID 30243914, Jordan Tran - UCID 30240733
+
 
 
 
