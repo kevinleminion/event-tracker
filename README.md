@@ -1,8 +1,11 @@
 # CPSC471-Event-Tracker
+**Authors:** Anthony Silva, Danny MEDJNOUN, Jordan TRAN.
 
-Step by Step guide on getting the Event Tracker to work: 
 
-(Guide written for Windows vsCode)
+
+Step-by-Step guide on getting the Event Tracker to work: 
+
+(written for Windows 11 vsCode)
 
 
 **Step 1:**
@@ -18,7 +21,7 @@ clone the Git REPO:
 ---
 <details><summary>Click to expand</summary>
 Install or configure your Oracle c21 XE database;
-[https://www.oracle.com/database/technologies/xe-downloads.html]
+[https://www.oracle.com/database/technologies/xe-downloads.html](https://www.oracle.com/database/technologies/xe-downloads.html)
 
 Follow the standard installation guide.
 
@@ -57,12 +60,22 @@ Go to the newly added database section on the sidebar, and click add database:
 
 Select Oracle, then fill out the details with username as `eventTracker_user` and password as the password you chose(if you did not change anything from these instructions it is `custom_Pass`)
 
-You can use `lsnrctl status` to check which ip you oracle listener is on.
-(Common solutions to errors: run `startup` through sqlplus, run `lsnrctl start` in powershell if the listener is off, and restarting the Oracle Listner in Services (access through running _services.msc_ in run (Windows+R))).
+You can use `lsnrctl status` to check which IP you Oracle listener is on (default is 127.0.0.1) and if it is on.
 
-Repeat the steps with the SQL developer sidebar section about database connections.
+ <details><summary>Common solutions to errors you may encounter in order of accessability: Click to expand</summary>
+
+- run `lsnrctl start` in powershell if the listener is off
+
+- run `startup` through sqlplus (might need to run `shutdown` to restart database)
+
+- restarting the Oracle Listner in Services (access through running _services.msc_ in run (Windows+R))).
+
+</details>
+
+Input the same details into the SQL developer sidebar section about database connections to create a new connection.
 
 Right click your new connection and add a sql Worksheet. 
+
 copy the content **create_tables.sql** over
 then run it(5th button Run in SQLcl),
 repeat with the **seed.sql** content
@@ -104,4 +117,5 @@ open another terminal, and **cd** to `.\src\cpsc471-event-tracker\`
 npm install vite
 npm run dev  
 ```
+With this the Event Tracker should be running!
 </details>
